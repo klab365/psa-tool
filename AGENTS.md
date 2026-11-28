@@ -1,5 +1,13 @@
 # Beitrags- und Agentenregeln
 
+## Glossar und Fachbegriffe
+
+- Bei unbekannten oder unklaren Projekt-, Fach- und Abkürzungsbegriffen zuerst
+  `GLOSSARY.md` konsultieren.
+- Fehlt ein relevanter Begriff im Glossar, vor der Verwendung in einer
+  Erklärung nach Möglichkeit recherchieren und ihn mit einer knappen,
+  verständlichen Definition in `GLOSSARY.md` ergänzen.
+
 ## Rust-Projekt
 
 - Produktiver Rust-Code liegt in `src/`; CLI-Integrationstests liegen in
