@@ -1,10 +1,13 @@
 //! Terminal prompts for completing partially specified CLI commands.
 
 use crate::{
+    application::ports::{
+        project_task_lookup::ProjectTaskLookup, project_task_repository::ProjectTaskRepository,
+    },
     dates,
+    domain::{project::Project, project_task::LookupItem, task::Task},
     model::TimeEntry,
     paths::AppPaths,
-    project_search::{self, LookupItem},
 };
 use chrono::{Datelike, Local, NaiveDate, Weekday};
 use inquire::{Autocomplete, Confirm, CustomUserError, Select, Text};
@@ -73,6 +76,36 @@ fn prompt_lookup(label: &str, choices: Vec<LookupItem>) -> Result<String, String
         .map_err(|error| error.to_string())
 }
 
+#[derive(Clone)]
+enum LocalProjectChoice {
+    None,
+    Project(Project),
+}
+
+impl std::fmt::Display for LocalProjectChoice {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::None => formatter.write_str("Ohne Projekt"),
+            Self::Project(project) => write!(formatter, "{} (#{})", project.name, project.id),
+        }
+    }
+}
+
+#[derive(Clone)]
+enum LocalTaskChoice {
+    None,
+    Task(Task),
+}
+
+impl std::fmt::Display for LocalTaskChoice {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::None => formatter.write_str("Ohne Task"),
+            Self::Task(task) => write!(formatter, "{} (#{})", task.name, task.id),
+        }
+    }
+}
+
 fn selected_or_choose(
     query: String,
     initial: Vec<LookupItem>,
@@ -97,15 +130,19 @@ fn selected_or_choose(
         .map_err(|error| error.to_string())
 }
 
-async fn choose_project(paths: &AppPaths, config: &Value) -> Result<Option<LookupItem>, String> {
-    let initial = project_search::projects(paths, config, "").await?;
+async fn choose_project(
+    paths: &AppPaths,
+    config: &Value,
+    lookup: &dyn ProjectTaskLookup,
+) -> Result<Option<LookupItem>, String> {
+    let initial = lookup.projects(paths, config, "").await?;
     let query = prompt_lookup("Projekt suchen (leer = kein Projekt):", initial.clone())?
         .trim()
         .to_owned();
     let results = if query.is_empty() || initial.iter().any(|item| item.to_string() == query) {
         Vec::new()
     } else {
-        project_search::projects(paths, config, &query).await?
+        lookup.projects(paths, config, &query).await?
     };
     selected_or_choose(query, initial, results)
 }
@@ -113,16 +150,17 @@ async fn choose_project(paths: &AppPaths, config: &Value) -> Result<Option<Looku
 async fn choose_task(
     paths: &AppPaths,
     config: &Value,
+    lookup: &dyn ProjectTaskLookup,
     project_id: Option<&str>,
 ) -> Result<Option<LookupItem>, String> {
-    let initial = project_search::tasks(paths, config, project_id, "").await?;
+    let initial = lookup.tasks(paths, config, project_id, "").await?;
     let query = prompt_lookup("Task suchen (leer = kein Task):", initial.clone())?
         .trim()
         .to_owned();
     let results = if query.is_empty() || initial.iter().any(|item| item.to_string() == query) {
         Vec::new()
     } else {
-        project_search::tasks(paths, config, project_id, &query).await?
+        lookup.tasks(paths, config, project_id, &query).await?
     };
     selected_or_choose(query, initial, results)
 }
@@ -135,10 +173,12 @@ fn copy_template(template: TimeEntry) -> Result<TimeEntry, String> {
     let description = prompt("Beschreibung:", template.description.as_deref())?;
     Ok(TimeEntry {
         id: 0,
+        space_id: "default".into(),
         work_date,
         hours,
         description: Some(description),
         remote_id: None,
+        remote_ids: Vec::new(),
         status: "new".into(),
         entry_status: None,
         error: None,
@@ -243,7 +283,7 @@ impl std::fmt::Display for AddMode {
     }
 }
 
-/// Lets a bare `psa add` start from either a blank form or a recent entry.
+/// Lets a bare `worklog add` start from either a blank form or a recent entry.
 pub fn choose_add_mode(entries: Vec<TimeEntry>) -> Result<Option<TimeEntry>, String> {
     let choices = std::iter::once(AddMode::New)
         .chain(
@@ -270,14 +310,18 @@ pub struct AddInput {
     pub description: Option<String>,
     pub project_id: Option<String>,
     pub project_name: Option<String>,
+    pub local_project_id: Option<i64>,
     pub task_id: Option<String>,
+    pub local_task_id: Option<i64>,
     pub task_name: Option<String>,
 }
 
-/// Prompts only for values absent from `psa add` flags when interactive mode is enabled.
+/// Prompts only for values absent from `worklog add` flags when interactive mode is enabled.
 pub async fn complete_time_entry(
     paths: &AppPaths,
     config: &Value,
+    lookup: &dyn ProjectTaskLookup,
+    local_projects: &dyn ProjectTaskRepository,
     input: AddInput,
 ) -> Result<TimeEntry, String> {
     let AddInput {
@@ -287,33 +331,73 @@ pub async fn complete_time_entry(
         description,
         project_id,
         project_name,
+        local_project_id,
         task_id,
+        local_task_id,
         task_name,
     } = input;
 
-    // Projekt und Task zuerst erfassen, damit der Kern des Eintrags
-    // (Zuordnung) feststeht, bevor Datum, Stunden und Beschreibung folgen.
-    let project = if interactive && project_id.is_none() && project_name.is_none() {
-        choose_project(paths, config).await?
-    } else {
-        None
-    };
-    let project_id = project
-        .as_ref()
-        .map(|project| project.id.clone())
-        .or(project_id);
-    let project_name = project
-        .as_ref()
-        .map(|project| project.name.clone())
-        .or(project_name);
+    // Prefer local Space-owned records. Dataverse lookup remains a fallback
+    // when the Space has no local projects and a connection is configured.
+    let mut local_project_picker_shown = false;
+    let mut project_id = project_id;
+    let mut project_name = project_name;
+    let mut local_project_id = local_project_id;
+    if interactive && project_id.is_none() && project_name.is_none() && local_project_id.is_none() {
+        let projects = local_projects.list_projects()?;
+        if !projects.is_empty() {
+            local_project_picker_shown = true;
+            let choices = std::iter::once(LocalProjectChoice::None)
+                .chain(projects.into_iter().map(LocalProjectChoice::Project))
+                .collect();
+            if let LocalProjectChoice::Project(project) =
+                Select::new("Lokales Projekt wählen:", choices)
+                    .prompt()
+                    .map_err(|error| error.to_string())?
+            {
+                local_project_id = Some(project.id);
+                project_name = Some(project.name);
+            }
+        } else if !config["environmentUrl"]
+            .as_str()
+            .unwrap_or_default()
+            .is_empty()
+            && let Some(project) = choose_project(paths, config, lookup).await?
+        {
+            project_id = Some(project.id);
+            project_name = Some(project.name);
+        }
+    }
 
-    let task = if interactive && task_id.is_none() && task_name.is_none() {
-        choose_task(paths, config, project_id.as_deref()).await?
-    } else {
-        None
-    };
-    let task_id = task.as_ref().map(|task| task.id.clone()).or(task_id);
-    let task_name = task.as_ref().map(|task| task.name.clone()).or(task_name);
+    let mut task_id = task_id;
+    let mut task_name = task_name;
+    let mut local_task_id = local_task_id;
+    if interactive && task_id.is_none() && task_name.is_none() && local_task_id.is_none() {
+        if let Some(project_id) = local_project_id {
+            let tasks = local_projects.list_tasks(Some(project_id))?;
+            if !tasks.is_empty() {
+                let choices = std::iter::once(LocalTaskChoice::None)
+                    .chain(tasks.into_iter().map(LocalTaskChoice::Task))
+                    .collect();
+                if let LocalTaskChoice::Task(task) = Select::new("Lokalen Task wählen:", choices)
+                    .prompt()
+                    .map_err(|error| error.to_string())?
+                {
+                    local_task_id = Some(task.id);
+                    task_name = Some(task.name);
+                }
+            }
+        } else if !local_project_picker_shown
+            && !config["environmentUrl"]
+                .as_str()
+                .unwrap_or_default()
+                .is_empty()
+            && let Some(task) = choose_task(paths, config, lookup, project_id.as_deref()).await?
+        {
+            task_id = Some(task.id);
+            task_name = Some(task.name);
+        }
+    }
 
     let work_date = match date {
         Some(date) => dates::parse_date(&date)?.to_string(),
@@ -334,14 +418,18 @@ pub async fn complete_time_entry(
 
     Ok(TimeEntry {
         id: 0,
+        space_id: "default".into(),
         work_date,
         project_id,
         project_name,
+        local_project_id,
         task_id,
         task_name,
+        local_task_id,
         hours,
         description: Some(description),
         remote_id: None,
+        remote_ids: Vec::new(),
         status: "new".into(),
         entry_status: None,
         error: None,
@@ -354,6 +442,8 @@ pub async fn complete_time_entry(
 pub async fn edit_time_entry(
     paths: &AppPaths,
     config: &Value,
+    lookup: &dyn ProjectTaskLookup,
+    local_projects: &dyn ProjectTaskRepository,
     entry: TimeEntry,
 ) -> Result<TimeEntry, String> {
     let work_date = prompt_date(Some(entry.work_date.clone()))?;
@@ -363,35 +453,88 @@ pub async fn edit_time_entry(
         .with_default(false)
         .prompt()
         .map_err(|error| error.to_string())?;
-    let (project_id, project_name, task_id, task_name) = if change_lookups {
-        let project = choose_project(paths, config).await?;
-        let project_id = project.as_ref().map(|item| item.id.clone());
-        let project_name = project.as_ref().map(|item| item.name.clone());
-        let task = choose_task(paths, config, project_id.as_deref()).await?;
-        (
-            project_id,
-            project_name,
-            task.as_ref().map(|item| item.id.clone()),
-            task.as_ref().map(|item| item.name.clone()),
-        )
-    } else {
-        (
-            entry.project_id,
-            entry.project_name,
-            entry.task_id,
-            entry.task_name,
-        )
-    };
+    let (project_id, project_name, local_project_id, task_id, task_name, local_task_id) =
+        if change_lookups {
+            let projects = local_projects.list_projects()?;
+            if !projects.is_empty() {
+                let choices = std::iter::once(LocalProjectChoice::None)
+                    .chain(projects.into_iter().map(LocalProjectChoice::Project))
+                    .collect();
+                match Select::new("Lokales Projekt wählen:", choices)
+                    .prompt()
+                    .map_err(|error| error.to_string())?
+                {
+                    LocalProjectChoice::None => (None, None, None, None, None, None),
+                    LocalProjectChoice::Project(project) => {
+                        let tasks = local_projects.list_tasks(Some(project.id))?;
+                        let task = if tasks.is_empty() {
+                            None
+                        } else {
+                            let choices = std::iter::once(LocalTaskChoice::None)
+                                .chain(tasks.into_iter().map(LocalTaskChoice::Task))
+                                .collect();
+                            match Select::new("Lokalen Task wählen:", choices)
+                                .prompt()
+                                .map_err(|error| error.to_string())?
+                            {
+                                LocalTaskChoice::None => None,
+                                LocalTaskChoice::Task(task) => Some(task),
+                            }
+                        };
+                        (
+                            project.dataverse_id,
+                            Some(project.name),
+                            Some(project.id),
+                            task.as_ref().and_then(|task| task.dataverse_id.clone()),
+                            task.as_ref().map(|task| task.name.clone()),
+                            task.map(|task| task.id),
+                        )
+                    }
+                }
+            } else if !config["environmentUrl"]
+                .as_str()
+                .unwrap_or_default()
+                .is_empty()
+            {
+                let project = choose_project(paths, config, lookup).await?;
+                let project_id = project.as_ref().map(|item| item.id.clone());
+                let project_name = project.as_ref().map(|item| item.name.clone());
+                let task = choose_task(paths, config, lookup, project_id.as_deref()).await?;
+                (
+                    project_id,
+                    project_name,
+                    None,
+                    task.as_ref().map(|item| item.id.clone()),
+                    task.as_ref().map(|item| item.name.clone()),
+                    None,
+                )
+            } else {
+                (None, None, None, None, None, None)
+            }
+        } else {
+            (
+                entry.project_id,
+                entry.project_name,
+                entry.local_project_id,
+                entry.task_id,
+                entry.task_name,
+                entry.local_task_id,
+            )
+        };
     Ok(TimeEntry {
         id: entry.id,
+        space_id: entry.space_id,
         work_date,
         project_id,
         project_name,
+        local_project_id,
         task_id,
         task_name,
+        local_task_id,
         hours,
         description: Some(description),
         remote_id: entry.remote_id,
+        remote_ids: entry.remote_ids,
         status: entry.status,
         entry_status: entry.entry_status,
         error: None,
@@ -405,7 +548,10 @@ mod tests {
     fn entry(work_date: &str, description: &str) -> TimeEntry {
         TimeEntry {
             id: 7,
+            space_id: "default".into(),
             work_date: work_date.into(),
+            local_project_id: None,
+            local_task_id: None,
             project_id: None,
             project_name: Some("Projekt A".into()),
             task_id: None,
@@ -413,6 +559,7 @@ mod tests {
             hours: 7.5,
             description: Some(description.into()),
             remote_id: None,
+            remote_ids: Vec::new(),
             status: "new".into(),
             entry_status: None,
             error: None,

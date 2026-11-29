@@ -2,15 +2,21 @@ use chrono::{Datelike, Duration, NaiveDate};
 use clap::{Parser, Subcommand};
 use comfy_table::{ColumnConstraint, ContentArrangement, Table, presets::UTF8_FULL};
 use psa_tool::{
+    bootstrap,
     commands::{
-        AppContext, AppMediator,
+        AppMediator,
         auth::{Login, Logout},
         config::{GetConfig, SetConfig, ShowConfig},
         discover::{
             DiscoverBindname, DiscoverEntity, DiscoverFind, DiscoverMyProjects, DiscoverMyresource,
         },
         doctor::Doctor,
+        projects::{
+            CreateProject, CreateTask, DeleteProject, DeleteTask, ListProjects, ListTasks,
+            UpdateProject, UpdateTask,
+        },
         pull::PullTimeEntries,
+        spaces::{CreateSpace, CurrentSpace, ListSpaces, UseSpace},
         sync::SyncTimeEntries,
         time_entries::{
             CreateTimeEntry, GetTimeEntry, ListTimeEntries, RemoveTimeEntry, RestoreTimeEntry,
@@ -24,18 +30,25 @@ use psa_tool::{
 
 #[derive(Parser)]
 #[command(
-    name = "psa",
+    name = "worklog",
     version,
-    about = "CLI zum Erfassen und Synchronisieren von Zeiteinträgen in Dynamics 365 Project Operations."
+    arg_required_else_help = true,
+    about = "Worklog: Lokale Spaces, Projekte, Tasks und Zeiteinträge verwalten; optional mit Dataverse synchronisieren."
 )]
 struct Cli {
+    /// Use a specific space for this invocation.
+    #[arg(long, global = true)]
+    space: Option<String>,
+    /// Persistently select the active space.
+    #[arg(long, global = true, value_name = "ID")]
+    use_space: Option<String>,
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 #[derive(Subcommand)]
 enum Command {
-    /// Bei Microsoft Entra ID anmelden.
+    /// Beim konfigurierten Provider anmelden.
     Login {
         /// Device-Code-Flow statt Browser-Login verwenden.
         #[arg(long)]
@@ -69,13 +82,19 @@ enum Command {
         /// Beschreibung des Eintrags.
         #[arg(long)]
         description: Option<String>,
-        /// Dataverse-ID des Projekts.
+        /// Lokale Projekt-ID aus `worklog project list`.
+        #[arg(long, conflicts_with_all = ["project_id", "project_name"])]
+        project: Option<i64>,
+        /// Dataverse-ID des Projekts (Legacy-Direktzuordnung).
         #[arg(long)]
         project_id: Option<String>,
         /// Projektname ohne Dataverse-Zugriff.
         #[arg(long)]
         project_name: Option<String>,
-        /// Dataverse-ID des Tasks.
+        /// Lokale Task-ID aus `worklog task list`.
+        #[arg(long, conflicts_with_all = ["task_id", "task_name"])]
+        task: Option<i64>,
+        /// Dataverse-ID des Tasks (Legacy-Direktzuordnung).
         #[arg(long)]
         task_id: Option<String>,
         /// Taskname ohne Dataverse-Zugriff.
@@ -84,12 +103,12 @@ enum Command {
     },
     /// Einen bestehenden Eintrag interaktiv bearbeiten.
     Edit {
-        /// ID des Eintrags (siehe `psa list`).
+        /// ID des Eintrags (siehe `worklog list`).
         id: i64,
     },
     /// Einen Eintrag löschen (lokal oder in Dataverse) oder wiederherstellen.
     Remove {
-        /// ID des Eintrags (siehe `psa list`).
+        /// ID des Eintrags (siehe `worklog list`).
         id: i64,
         /// Gelöschten Eintrag wiederherstellen statt löschen.
         #[arg(long)]
@@ -133,11 +152,91 @@ enum Command {
     },
     /// Konfiguration, Anmeldung und Datenbank prüfen.
     Doctor,
-    /// Dataverse-Metadaten untersuchen.
+    /// Lokale Projekte verwalten.
+    Project {
+        #[command(subcommand)]
+        command: ProjectCommand,
+    },
+    /// Lokale Tasks verwalten.
+    Task {
+        #[command(subcommand)]
+        command: TaskCommand,
+    },
+    /// Workspaces verwalten.
+    Space {
+        #[command(subcommand)]
+        command: Space,
+    },
+    /// Metadaten des konfigurierten Providers untersuchen.
     Discover {
         #[command(subcommand)]
         command: Discover,
     },
+}
+
+#[derive(Subcommand)]
+enum ProjectCommand {
+    /// Projekt lokal anlegen.
+    Create {
+        name: String,
+        #[arg(long)]
+        dataverse_id: Option<String>,
+    },
+    /// Lokale Projekte anzeigen.
+    List,
+    /// Name oder Dataverse-Verknüpfung ändern.
+    Update {
+        id: i64,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        dataverse_id: Option<String>,
+        #[arg(long, conflicts_with = "dataverse_id")]
+        clear_dataverse_id: bool,
+    },
+    /// Projekt löschen, sofern es keine Tasks oder Einträge referenzieren.
+    Delete { id: i64 },
+}
+
+#[derive(Subcommand)]
+enum TaskCommand {
+    /// Task lokal anlegen.
+    Create {
+        #[arg(long)]
+        project: i64,
+        name: String,
+        #[arg(long)]
+        dataverse_id: Option<String>,
+    },
+    /// Lokale Tasks anzeigen.
+    List {
+        #[arg(long)]
+        project: Option<i64>,
+    },
+    /// Name oder Dataverse-Verknüpfung ändern.
+    Update {
+        id: i64,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        dataverse_id: Option<String>,
+        #[arg(long, conflicts_with = "dataverse_id")]
+        clear_dataverse_id: bool,
+    },
+    /// Task löschen, sofern kein Eintrag darauf verweist.
+    Delete { id: i64 },
+}
+
+#[derive(Subcommand)]
+enum Space {
+    /// Workspaces anzeigen.
+    List,
+    /// Aktiven Workspace anzeigen.
+    Current,
+    /// Workspace erstellen.
+    Create { id: String, name: String },
+    /// Aktiven Workspace dauerhaft wechseln.
+    Use { id: String },
 }
 
 #[derive(Subcommand)]
@@ -334,14 +433,111 @@ async fn main() {
 }
 
 async fn run(cli: Cli) -> Result<(), String> {
+    let use_space = cli.use_space;
+    let command = cli.command;
+    if use_space.is_some() && command.is_some() {
+        return Err("--use-space cannot be combined with a command.".into());
+    }
     let paths = AppPaths::discover().map_err(|error| error.to_string())?;
-    let config = config::load(&paths).map_err(|error| error.to_string())?;
-    let mediator = AppMediator::new(AppContext::new(paths.clone(), config.clone()));
+    let mut config = config::load(&paths).map_err(|error| error.to_string())?;
+    if let Some(space) = cli.space {
+        config::ensure_space(&mut config, &space).map_err(|error| error.to_string())?;
+        config::set_value(&mut config, "activeSpace", space).map_err(|error| error.to_string())?;
+    }
+    let context = bootstrap::build_context(paths.clone(), config.clone())?;
+    let paths = context.paths.clone();
+    let project_lookup = context.project_lookup.clone();
+    let project_tasks = context.project_tasks.clone();
+    let mediator = AppMediator::new(context);
+    if let Some(id) = use_space {
+        println!("{}", mediator.send(UseSpace { id }).await?);
+        return Ok(());
+    }
+    let command = command.ok_or_else(|| "A command or --use-space is required.".to_owned())?;
 
-    match cli.command {
+    match command {
         Command::Config {
             command: Config::Show,
         } => println!("{}", mediator.send(ShowConfig).await?),
+        Command::Project { command } => match command {
+            ProjectCommand::Create { name, dataverse_id } => println!(
+                "{}",
+                mediator.send(CreateProject { name, dataverse_id }).await?
+            ),
+            ProjectCommand::List => println!("{}", mediator.send(ListProjects).await?),
+            ProjectCommand::Update {
+                id,
+                name,
+                dataverse_id,
+                clear_dataverse_id,
+            } => println!(
+                "{}",
+                mediator
+                    .send(UpdateProject {
+                        id,
+                        name,
+                        dataverse_id,
+                        clear_dataverse_id
+                    })
+                    .await?
+            ),
+            ProjectCommand::Delete { id } => {
+                println!("{}", mediator.send(DeleteProject { id }).await?)
+            }
+        },
+        Command::Task { command } => match command {
+            TaskCommand::Create {
+                project,
+                name,
+                dataverse_id,
+            } => println!(
+                "{}",
+                mediator
+                    .send(CreateTask {
+                        project_id: project,
+                        name,
+                        dataverse_id
+                    })
+                    .await?
+            ),
+            TaskCommand::List { project } => println!(
+                "{}",
+                mediator
+                    .send(ListTasks {
+                        project_id: project
+                    })
+                    .await?
+            ),
+            TaskCommand::Update {
+                id,
+                name,
+                dataverse_id,
+                clear_dataverse_id,
+            } => println!(
+                "{}",
+                mediator
+                    .send(UpdateTask {
+                        id,
+                        name,
+                        dataverse_id,
+                        clear_dataverse_id
+                    })
+                    .await?
+            ),
+            TaskCommand::Delete { id } => println!("{}", mediator.send(DeleteTask { id }).await?),
+        },
+        Command::Space {
+            command: Space::List,
+        } => println!("{}", mediator.send(ListSpaces).await?),
+        Command::Space {
+            command: Space::Current,
+        } => println!("{}", mediator.send(CurrentSpace).await?),
+        Command::Space {
+            command: Space::Create { id, name },
+        } => println!("{}", mediator.send(CreateSpace { id, name }).await?),
+        Command::Space {
+            command: Space::Use { id },
+        } => println!("{}", mediator.send(UseSpace { id }).await?),
         Command::Config {
             command: Config::Get { key },
         } => println!("{}", mediator.send(GetConfig { key }).await?),
@@ -402,11 +598,17 @@ async fn run(cli: Cli) -> Result<(), String> {
                         "work_date": entry.work_date,
                         "project_id": entry.project_id,
                         "project_name": entry.project_name,
+                        "local_project_id": entry.local_project_id,
                         "task_id": entry.task_id,
                         "task_name": entry.task_name,
+                        "local_task_id": entry.local_task_id,
                         "hours": entry.hours,
                         "description": entry.description,
                         "remote_id": entry.remote_id,
+                        "remote_ids": entry.remote_ids.iter().map(|remote| serde_json::json!({
+                            "provider": remote.provider.as_str(),
+                            "id": remote.value,
+                        })).collect::<Vec<_>>(),
                         "status": entry.status,
                         "entry_status": entry.entry_status,
                         "error": entry.error,
@@ -445,16 +647,20 @@ async fn run(cli: Cli) -> Result<(), String> {
             date,
             hours,
             description,
+            project,
             project_id,
             project_name,
+            task,
             task_id,
             task_name,
         } => {
             let choose_history = date.is_none()
                 && hours.is_none()
                 && description.is_none()
+                && project.is_none()
                 && project_id.is_none()
                 && project_name.is_none()
+                && task.is_none()
                 && task_id.is_none()
                 && task_name.is_none();
             if choose_history {
@@ -477,6 +683,8 @@ async fn run(cli: Cli) -> Result<(), String> {
             let entry = interactive::complete_time_entry(
                 &paths,
                 &config,
+                project_lookup.as_ref(),
+                project_tasks.as_ref(),
                 interactive::AddInput {
                     interactive,
                     date,
@@ -484,7 +692,9 @@ async fn run(cli: Cli) -> Result<(), String> {
                     description,
                     project_id,
                     project_name,
+                    local_project_id: project,
                     task_id,
+                    local_task_id: task,
                     task_name,
                 },
             )
@@ -494,7 +704,14 @@ async fn run(cli: Cli) -> Result<(), String> {
         }
         Command::Edit { id } => {
             let entry = mediator.send(GetTimeEntry { id }).await?;
-            let entry = interactive::edit_time_entry(&paths, &config, entry).await?;
+            let entry = interactive::edit_time_entry(
+                &paths,
+                &config,
+                project_lookup.as_ref(),
+                project_tasks.as_ref(),
+                entry,
+            )
+            .await?;
             mediator.send(UpdateTimeEntry { id, entry }).await?;
             println!("Eintrag #{id} aktualisiert.");
         }

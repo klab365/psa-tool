@@ -1,19 +1,9 @@
 //! Dataverse lookups used by the interactive time-entry prompts.
 
-use crate::{dataverse::Client, paths::AppPaths};
+use super::Client;
+pub use crate::domain::project_task::LookupItem;
+use crate::paths::AppPaths;
 use serde_json::Value;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LookupItem {
-    pub id: String,
-    pub name: String,
-}
-
-impl std::fmt::Display for LookupItem {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.name)
-    }
-}
 
 fn value<'a>(config: &'a Value, path: &str) -> Result<&'a str, String> {
     config
@@ -125,7 +115,7 @@ async fn my_task_project_ids(
 pub async fn my_projects(paths: &AppPaths, config: &Value) -> Result<Vec<LookupItem>, String> {
     let Some(ids) = my_project_ids(paths, config, false).await? else {
         return Err(
-            "resourceId ist nicht gesetzt. Zuerst 'psa discover myresource' ausführen.".into(),
+            "resourceId ist nicht gesetzt. Zuerst 'worklog discover myresource' ausführen.".into(),
         );
     };
     if ids.is_empty() {

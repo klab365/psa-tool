@@ -1,12 +1,14 @@
+use psa_tool::paths::AppPaths;
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
 fn psa(home: &TempDir, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_psa"))
+    Command::new(env!("CARGO_BIN_EXE_worklog"))
         .args(args)
         .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
         .output()
-        .expect("PSA CLI starts")
+        .expect("Worklog CLI starts")
 }
 
 fn stdout(output: Output) -> String {
@@ -103,13 +105,252 @@ fn local_entry_workflow_uses_shared_home_directory() {
 }
 
 #[test]
+fn spaces_isolate_entries_and_provider_configuration() {
+    let home = tempfile::tempdir().expect("temporary HOME");
+    assert!(stdout(psa(&home, &["space", "create", "klab", "Klab"])).contains("Created space"));
+
+    stdout(psa(
+        &home,
+        &[
+            "add",
+            "--date",
+            "2026-09-01",
+            "--hours",
+            "1",
+            "--description",
+            "Konplan",
+        ],
+    ));
+    stdout(psa(
+        &home,
+        &[
+            "--space",
+            "klab",
+            "add",
+            "--date",
+            "2026-09-02",
+            "--hours",
+            "2",
+            "--description",
+            "Klab",
+        ],
+    ));
+
+    let default_entries = stdout(psa(&home, &["--space", "default", "list"]));
+    assert!(default_entries.contains("Konplan"));
+    assert!(!default_entries.contains("Klab"));
+    let klab_entries = stdout(psa(&home, &["--space", "klab", "list"]));
+    assert!(klab_entries.contains("Klab"));
+    assert!(!klab_entries.contains("Konplan"));
+
+    stdout(psa(
+        &home,
+        &["--space", "klab", "config", "set", "provider", "dataverse"],
+    ));
+    stdout(psa(
+        &home,
+        &[
+            "--space",
+            "klab",
+            "config",
+            "set",
+            "environmentUrl",
+            "https://klab.crm.dynamics.com",
+        ],
+    ));
+    let config: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(AppPaths::for_home(home.path().to_path_buf()).config_file)
+            .expect("config is saved"),
+    )
+    .expect("config is valid JSON");
+    assert_eq!(config["spaces"]["klab"]["provider"], "dataverse");
+    assert_eq!(
+        stdout(psa(
+            &home,
+            &["--space", "klab", "config", "get", "provider"]
+        ))
+        .trim(),
+        "dataverse"
+    );
+    assert_eq!(
+        config["spaces"]["klab"]["options"]["environmentUrl"],
+        "https://klab.crm.dynamics.com"
+    );
+    assert!(config.get("environmentUrl").is_none());
+
+    stdout(psa(&home, &["--use-space", "klab"]));
+    assert!(stdout(psa(&home, &["space", "current"])).contains("Klab (klab)"));
+    assert!(
+        !psa(
+            &home,
+            &["--space", "klab", "config", "set", "provider", "other"]
+        )
+        .status
+        .success()
+    );
+}
+
+#[test]
+fn local_projects_and_tasks_are_space_scoped_and_resolve_for_entries() {
+    let home = tempfile::tempdir().expect("temporary HOME");
+    let project = stdout(psa(
+        &home,
+        &[
+            "project",
+            "create",
+            "Freelance",
+            "--dataverse-id",
+            "remote-project-1",
+        ],
+    ));
+    assert!(project.contains("Project #1"));
+    let task = stdout(psa(
+        &home,
+        &[
+            "task",
+            "create",
+            "--project",
+            "1",
+            "Design",
+            "--dataverse-id",
+            "remote-task-1",
+        ],
+    ));
+    assert!(task.contains("Task #1"));
+
+    stdout(psa(
+        &home,
+        &[
+            "add",
+            "--date",
+            "2026-09-01",
+            "--hours",
+            "2",
+            "--description",
+            "Local",
+            "--project",
+            "1",
+            "--task",
+            "1",
+        ],
+    ));
+    let entries = stdout(psa(&home, &["list"]));
+    assert!(entries.contains("Freelance"));
+    assert!(entries.contains("Design"));
+
+    let local_projects = stdout(psa(&home, &["project", "list"]));
+    assert!(local_projects.contains("Freelance"));
+    let local_tasks = stdout(psa(&home, &["task", "list", "--project", "1"]));
+    assert!(local_tasks.contains("Design"));
+    assert!(local_tasks.contains("remote-task-1"));
+    let week_json = stdout(psa(&home, &["week", "2026-09-01", "--json"]));
+    let entries: serde_json::Value = serde_json::from_str(&week_json).expect("week JSON is valid");
+    assert_eq!(entries["entries"][0]["project_id"], "remote-project-1");
+    assert_eq!(entries["entries"][0]["task_id"], "remote-task-1");
+    assert_eq!(entries["entries"][0]["local_project_id"], 1);
+    assert_eq!(entries["entries"][0]["local_task_id"], 1);
+    assert!(!psa(&home, &["project", "delete", "1"]).status.success());
+    assert!(!psa(&home, &["task", "delete", "1"]).status.success());
+
+    stdout(psa(
+        &home,
+        &["project", "update", "1", "--name", "Freelance 2"],
+    ));
+    assert!(stdout(psa(&home, &["project", "list"])).contains("Freelance 2"));
+    let removable = stdout(psa(&home, &["project", "create", "Temporary"]));
+    assert!(removable.contains("Project #2"));
+    let removable_task = stdout(psa(
+        &home,
+        &["task", "create", "--project", "2", "Temporary task"],
+    ));
+    assert!(removable_task.contains("Task #2"));
+    stdout(psa(&home, &["task", "delete", "2"]));
+    stdout(psa(&home, &["project", "delete", "2"]));
+
+    stdout(psa(&home, &["space", "create", "klab", "Klab"]));
+    assert!(!stdout(psa(&home, &["--space", "klab", "project", "list"])).contains("Freelance"));
+    assert!(
+        !psa(
+            &home,
+            &[
+                "--space",
+                "klab",
+                "add",
+                "--date",
+                "2026-09-02",
+                "--hours",
+                "1",
+                "--description",
+                "Wrong space",
+                "--project",
+                "1",
+            ],
+        )
+        .status
+        .success()
+    );
+    let isolated = stdout(psa(
+        &home,
+        &["--space", "klab", "project", "create", "Klab Project"],
+    ));
+    assert!(isolated.contains("Project #3"));
+    stdout(psa(
+        &home,
+        &[
+            "--space",
+            "klab",
+            "task",
+            "create",
+            "--project",
+            "3",
+            "Local task",
+        ],
+    ));
+    stdout(psa(
+        &home,
+        &[
+            "--space",
+            "klab",
+            "add",
+            "--date",
+            "2026-09-02",
+            "--hours",
+            "3",
+            "--description",
+            "Local-only",
+            "--project",
+            "3",
+            "--task",
+            "3",
+        ],
+    ));
+    let local_only_json = stdout(psa(
+        &home,
+        &["--space", "klab", "week", "2026-09-02", "--json"],
+    ));
+    let local_only: serde_json::Value =
+        serde_json::from_str(&local_only_json).expect("week JSON is valid");
+    assert!(local_only["entries"][0]["project_id"].is_null());
+    assert_eq!(local_only["entries"][0]["local_project_id"], 3);
+    assert!(stdout(psa(&home, &["project", "list"])).contains("Freelance"));
+}
+
+#[test]
 fn config_show_uses_defaults_without_creating_a_config_file() {
     let home = tempfile::tempdir().expect("temporary HOME");
     let output = stdout(psa(&home, &["config", "show"]));
 
+    assert!(output.contains("\"activeSpace\": \"default\""));
+    assert!(output.contains("\"spaces\": {"));
+    assert!(output.contains("\"provider\": \"dataverse\""));
+    assert!(output.contains("\"options\": {"));
     assert!(output.contains("\"environmentUrl\": \"\""));
     assert!(output.contains("\"timeEntryEntitySet\": \"msdyn_timeentries\""));
-    assert!(!home.path().join(".psa-tool/config.json").exists());
+    assert!(
+        !AppPaths::for_home(home.path().to_path_buf())
+            .config_file
+            .exists()
+    );
 }
 
 #[test]

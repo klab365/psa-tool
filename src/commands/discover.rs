@@ -1,17 +1,11 @@
-//! Inspection of Dataverse metadata for diagnostic purposes.
+//! Provider metadata and project discovery use cases.
 
-use crate::{commands::AppContext, mapping, project_search};
+use crate::{
+    application::ports::provider_discovery::{DiscoveryRequest, ProviderDiscovery},
+    commands::AppContext,
+};
 use medi_rs::{MediCommand, medi_handler, medi_module};
-
-/// Fetches a Dataverse endpoint and returns its pretty-printed JSON.
-async fn raw(context: &AppContext, path: &str) -> Result<String, String> {
-    let response = mapping::client(&context.paths, &context.config)
-        .await?
-        .get(path, false)
-        .await
-        .map_err(|error| error.to_string())?;
-    serde_json::to_string_pretty(&response).map_err(|error| error.to_string())
-}
+use std::sync::Arc;
 
 #[derive(MediCommand)]
 #[medi_command(return_type = String, error_type = String)]
@@ -40,9 +34,24 @@ pub struct DiscoverBindname {
     pub attribute_logical_name: String,
 }
 
+async fn discover_with_provider(
+    discovery: Option<&Arc<dyn ProviderDiscovery>>,
+    context: &AppContext,
+    request: DiscoveryRequest,
+) -> Result<String, String> {
+    let discovery = discovery
+        .ok_or_else(|| "Der konfigurierte Provider unterstützt keine Metadatensuche.".to_owned())?;
+    discovery
+        .discover(&context.paths, &context.config, request)
+        .await
+}
+
 #[medi_handler]
 async fn my_projects(context: AppContext, _: DiscoverMyProjects) -> Result<String, String> {
-    let projects = project_search::my_projects(&context.paths, &context.config).await?;
+    let projects = context
+        .project_lookup
+        .my_projects(&context.paths, &context.config)
+        .await?;
     if projects.is_empty() {
         return Ok("Keine Projekte gefunden.".into());
     }
@@ -55,74 +64,107 @@ async fn my_projects(context: AppContext, _: DiscoverMyProjects) -> Result<Strin
 
 #[medi_handler]
 async fn entity(context: AppContext, command: DiscoverEntity) -> Result<String, String> {
-    let logical_name = command.logical_name;
-    let client = mapping::client(&context.paths, &context.config).await?;
-    let metadata = client
-        .get(
-            &format!(
-                "/EntityDefinitions(LogicalName='{logical_name}')?$select=LogicalName,EntitySetName,PrimaryIdAttribute,PrimaryNameAttribute"
-            ),
-            false,
-        )
-        .await
-        .map_err(|error| error.to_string())?;
-    let attrs = client
-        .get(
-            &format!(
-                "/EntityDefinitions(LogicalName='{logical_name}')/Attributes?$select=LogicalName,AttributeType"
-            ),
-            false,
-        )
-        .await
-        .map_err(|error| error.to_string())?;
-    let mut attributes: Vec<String> = attrs["value"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|attr| {
-            Some(format!(
-                "{:<40} {}",
-                attr["LogicalName"].as_str()?,
-                attr["AttributeType"].as_str()?
-            ))
-        })
-        .collect();
-    attributes.sort();
-    let mut output = serde_json::to_string_pretty(&metadata).map_err(|error| error.to_string())?;
-    output.push_str("\n\nAttribute:\n");
-    for attribute in attributes {
-        output.push_str(&format!("  {attribute}\n"));
-    }
-    Ok(output)
+    discover_with_provider(
+        context.provider_discovery.as_ref(),
+        &context,
+        DiscoveryRequest::Entity {
+            logical_name: command.logical_name,
+        },
+    )
+    .await
 }
 
 #[medi_handler]
 async fn find(context: AppContext, command: DiscoverFind) -> Result<String, String> {
-    raw(
+    discover_with_provider(
+        context.provider_discovery.as_ref(),
         &context,
-        &format!(
-            "/EntityDefinitions?$select=LogicalName,EntitySetName,DisplayName&$filter=contains(LogicalName,'{}')",
-            command.text.replace('\'', "''")
-        ),
+        DiscoveryRequest::Find { text: command.text },
     )
     .await
 }
 
 #[medi_handler]
 async fn my_resource(context: AppContext, _: DiscoverMyresource) -> Result<String, String> {
-    raw(&context, "/WhoAmI").await
+    discover_with_provider(
+        context.provider_discovery.as_ref(),
+        &context,
+        DiscoveryRequest::MyResource,
+    )
+    .await
 }
 
 #[medi_handler]
 async fn bindname(context: AppContext, command: DiscoverBindname) -> Result<String, String> {
-    raw(
+    discover_with_provider(
+        context.provider_discovery.as_ref(),
         &context,
-        &format!(
-            "/EntityDefinitions(LogicalName='{}')/Attributes(LogicalName='{}')/Microsoft.Dynamics.CRM.LookupAttributeMetadata?$select=SchemaName,LogicalName",
-            command.entity_logical_name, command.attribute_logical_name
-        ),
+        DiscoveryRequest::BindName {
+            entity_logical_name: command.entity_logical_name,
+            attribute_logical_name: command.attribute_logical_name,
+        },
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{application::ports::provider_discovery::DiscoveryFuture, paths::AppPaths};
+    use serde_json::json;
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct RecordingDiscovery(Mutex<Option<DiscoveryRequest>>);
+
+    impl ProviderDiscovery for RecordingDiscovery {
+        fn discover<'a>(
+            &'a self,
+            _paths: &'a AppPaths,
+            _config: &'a serde_json::Value,
+            request: DiscoveryRequest,
+        ) -> DiscoveryFuture<'a, String> {
+            *self.0.lock().expect("discovery request lock") = Some(request);
+            Box::pin(async { Ok("provider result".into()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn metadata_discovery_is_delegated_to_the_configured_provider() {
+        let mut context = AppContext::new(AppPaths::for_home(std::env::temp_dir()), json!({}));
+        let fake = Arc::new(RecordingDiscovery::default());
+        context.provider_discovery = Some(fake.clone());
+
+        let result = discover_with_provider(
+            context.provider_discovery.as_ref(),
+            &context,
+            DiscoveryRequest::Find {
+                text: "account".into(),
+            },
+        )
+        .await
+        .expect("provider discovery result");
+
+        assert_eq!(result, "provider result");
+        assert_eq!(
+            *fake.0.lock().expect("discovery request lock"),
+            Some(DiscoveryRequest::Find {
+                text: "account".into()
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn metadata_discovery_reports_when_provider_lacks_the_capability() {
+        let context = AppContext::new(AppPaths::for_home(std::env::temp_dir()), json!({}));
+
+        let result = discover_with_provider(None, &context, DiscoveryRequest::MyResource).await;
+
+        assert_eq!(
+            result,
+            Err("Der konfigurierte Provider unterstützt keine Metadatensuche.".into())
+        );
+    }
 }
 
 medi_module! {
