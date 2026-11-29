@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.0.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.7.0...psa-tool-v2.0.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* The CLI command changes from psa to worklog. Configuration and data move to XDG-style paths under the home directory; existing config, SQLite data, and token caches are copied on first run.
+
+### Features
+
+* add JSON and calendar views for weekly entries ([#40](https://github.com/klab365/psa-tool/issues/40)) ([9a5eef3](https://github.com/klab365/psa-tool/commit/9a5eef3a235ab8c40e0f52495fef82f9f29653c7))
+* allow choosing browser for login ([#43](https://github.com/klab365/psa-tool/issues/43)) ([2cbe0d7](https://github.com/klab365/psa-tool/commit/2cbe0d72fc6f94e3ca49d60fb19688387ee0c97a))
+* make Worklog local-first and rename CLI ([#47](https://github.com/klab365/psa-tool/issues/47)) ([af4c056](https://github.com/klab365/psa-tool/commit/af4c0568dba6f1624330bce870d633916f66698f))
+
+
+### Bug Fixes
+
+* remove vulnerable OAuth2 transport dependency ([#44](https://github.com/klab365/psa-tool/issues/44)) ([6d2d150](https://github.com/klab365/psa-tool/commit/6d2d150a1e45f7b591763edbcac97a1b8aed7918))
+* update rustls to patched version ([#42](https://github.com/klab365/psa-tool/issues/42)) ([6955b06](https://github.com/klab365/psa-tool/commit/6955b064dca2d041b840f67b4a2a26df1b9a4908))
+
 ## [1.7.0](https://github.com/klab365/worklog/compare/psa-tool-v1.6.6...psa-tool-v1.7.0) (2026-11-27)
 
 
