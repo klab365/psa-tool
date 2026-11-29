@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.1](https://github.com/klab365/psa-tool/compare/psa-tool-v1.8.0...psa-tool-v1.8.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* remove vulnerable OAuth2 transport dependency ([#44](https://github.com/klab365/psa-tool/issues/44)) ([6d2d150](https://github.com/klab365/psa-tool/commit/6d2d150a1e45f7b591763edbcac97a1b8aed7918))
+
 ## [1.8.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.7.0...psa-tool-v1.8.0) (2026-11-28)
 
 
