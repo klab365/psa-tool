@@ -1,7 +1,7 @@
 use chrono::{Datelike, Duration, NaiveDate};
 use clap::{Parser, Subcommand};
 use comfy_table::{ColumnConstraint, ContentArrangement, Table, presets::UTF8_FULL};
-use psa_tool::{
+use worklog::{
     bootstrap,
     commands::{
         AppMediator,
