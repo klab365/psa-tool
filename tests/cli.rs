@@ -1,6 +1,6 @@
-use psa_tool::paths::AppPaths;
 use std::process::{Command, Output};
 use tempfile::TempDir;
+use worklog::paths::AppPaths;
 
 fn psa(home: &TempDir, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_worklog"))

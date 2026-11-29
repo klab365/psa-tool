@@ -1,5 +1,5 @@
 [package]
-name = "psa-tool"
+name = "worklog"
 version = "1.7.0"
 edition = "2024"
 description = "Local-first CLI zum Verwalten von Spaces, Projekten, Tasks und Zeiteinträgen mit optionaler Dataverse-Synchronisierung"
@@ -10,7 +10,7 @@ name = "worklog"
 path = "src/main.rs"
 
 [lib]
-name = "psa_tool"
+name = "worklog"
 path = "src/lib.rs"
 
 [dependencies]
