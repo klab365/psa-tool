@@ -21,7 +21,7 @@ const EXPIRY_BUFFER_SECS: i64 = 300;
 #[derive(Debug, thiserror::Error)]
 pub enum AuthError {
     #[error(
-        "environmentUrl ist nicht gesetzt; zuerst 'psa config set environmentUrl <URL>' ausführen"
+        "environmentUrl ist nicht gesetzt; zuerst 'worklog config set environmentUrl <URL>' ausführen"
     )]
     MissingEnvironment,
     #[error("Anmeldung fehlgeschlagen: {0}")]
@@ -32,9 +32,11 @@ pub enum AuthError {
     OAuth(String),
     #[error("Browser-Anmeldung fehlgeschlagen: {0}")]
     BrowserFlow(String),
-    #[error("Anmeldung konnte nicht erneuert werden – bitte erneut 'psa login' ausführen ({0})")]
+    #[error(
+        "Anmeldung konnte nicht erneuert werden – bitte erneut 'worklog login' ausführen ({0})"
+    )]
     RefreshFailed(String),
-    #[error("Nicht angemeldet; zuerst 'psa login' ausführen")]
+    #[error("Nicht angemeldet; zuerst 'worklog login' ausführen")]
     LoginRequired,
 }
 
@@ -484,7 +486,7 @@ fn wait_for_code(listener: TcpListener, timeout: Duration) -> Result<String, Aut
 
 /// Returns a cached or silently refreshed token without starting a login.
 ///
-/// Use this for regular Dataverse operations. Only `psa login` should call
+/// Use this for regular Dataverse operations. Only `worklog login` should call
 /// [`access_token`] with `force` set to `true`.
 pub async fn get_access_token_silent(
     paths: &AppPaths,

@@ -1,138 +1,118 @@
 # Changelog
 
-## [1.8.1](https://github.com/klab365/psa-tool/compare/psa-tool-v1.8.0...psa-tool-v1.8.1) (2026-11-28)
-
-
-### Bug Fixes
-
-* remove vulnerable OAuth2 transport dependency ([#44](https://github.com/klab365/psa-tool/issues/44)) ([6d2d150](https://github.com/klab365/psa-tool/commit/6d2d150a1e45f7b591763edbcac97a1b8aed7918))
-
-## [1.8.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.7.0...psa-tool-v1.8.0) (2026-11-28)
+## [1.7.0](https://github.com/klab365/worklog/compare/psa-tool-v1.6.6...psa-tool-v1.7.0) (2026-11-27)
 
 
 ### Features
 
-* add JSON and calendar views for weekly entries ([#40](https://github.com/klab365/psa-tool/issues/40)) ([9a5eef3](https://github.com/klab365/psa-tool/commit/9a5eef3a235ab8c40e0f52495fef82f9f29653c7))
-* allow choosing browser for login ([#43](https://github.com/klab365/psa-tool/issues/43)) ([2cbe0d7](https://github.com/klab365/psa-tool/commit/2cbe0d72fc6f94e3ca49d60fb19688387ee0c97a))
+* use browser PKCE flow for login ([#38](https://github.com/klab365/worklog/issues/38)) ([6d28ec2](https://github.com/klab365/worklog/commit/6d28ec2c17b83c38cf7b9e974c1310df1d0104c5))
+
+## [1.6.6](https://github.com/klab365/worklog/compare/psa-tool-v1.6.5...psa-tool-v1.6.6) (2026-10-29)
 
 
 ### Bug Fixes
 
-* update rustls to patched version ([#42](https://github.com/klab365/psa-tool/issues/42)) ([6955b06](https://github.com/klab365/psa-tool/commit/6955b064dca2d041b840f67b4a2a26df1b9a4908))
+* start device flow when logging in ([#36](https://github.com/klab365/worklog/issues/36)) ([7e8eaca](https://github.com/klab365/worklog/commit/7e8eacaa2dabfecf047c25e862404124827d26fb))
 
-## [1.7.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.6.6...psa-tool-v1.7.0) (2026-11-27)
+## [1.6.5](https://github.com/klab365/worklog/compare/psa-tool-v1.6.4...psa-tool-v1.6.5) (2026-10-26)
+
+
+### Bug Fixes
+
+* include local date boundaries in pull ([#33](https://github.com/klab365/worklog/issues/33)) ([e592f08](https://github.com/klab365/worklog/commit/e592f0839cb973ac844fcc11f69d3e5315a09b98))
+
+## [1.6.4](https://github.com/klab365/worklog/compare/psa-tool-v1.6.3...psa-tool-v1.6.4) (2026-10-21)
+
+
+### Bug Fixes
+
+* require explicit login for Dataverse commands ([#31](https://github.com/klab365/worklog/issues/31)) ([b25a194](https://github.com/klab365/worklog/commit/b25a194c10722c6139b4b60b91ae2f467f64a790))
+
+## [1.6.3](https://github.com/klab365/worklog/compare/psa-tool-v1.6.2...psa-tool-v1.6.3) (2026-10-12)
+
+
+### Bug Fixes
+
+* request Dataverse delegated auth scope ([#29](https://github.com/klab365/worklog/issues/29)) ([6a3ba78](https://github.com/klab365/worklog/commit/6a3ba7869a57756e9e7920567a5be4632fde29a6))
+
+## [1.6.2](https://github.com/klab365/worklog/compare/psa-tool-v1.6.1...psa-tool-v1.6.2) (2026-10-06)
+
+
+### Bug Fixes
+
+* use cached refresh token during login ([#27](https://github.com/klab365/worklog/issues/27)) ([8dca3b6](https://github.com/klab365/worklog/commit/8dca3b602520883156121bb1b20558b32567e5ff))
+
+## [1.6.1](https://github.com/klab365/worklog/compare/psa-tool-v1.6.0...psa-tool-v1.6.1) (2026-09-30)
+
+
+### Bug Fixes
+
+* correct resource assignment lookup fields and speed up project picker ([#24](https://github.com/klab365/worklog/issues/24)) ([c87286c](https://github.com/klab365/worklog/commit/c87286c710e76043f913a73404f4ae721ec5efa7))
+
+## [1.6.0](https://github.com/klab365/worklog/compare/psa-tool-v1.5.0...psa-tool-v1.6.0) (2026-09-30)
 
 
 ### Features
 
-* use browser PKCE flow for login ([#38](https://github.com/klab365/psa-tool/issues/38)) ([6d28ec2](https://github.com/klab365/psa-tool/commit/6d28ec2c17b83c38cf7b9e974c1310df1d0104c5))
+* add diagnostics, restore and discover improvements ([#21](https://github.com/klab365/worklog/issues/21)) ([42304f8](https://github.com/klab365/worklog/commit/42304f84272c7a333c20b572181784f238572c30))
 
-## [1.6.6](https://github.com/klab365/psa-tool/compare/psa-tool-v1.6.5...psa-tool-v1.6.6) (2026-10-29)
-
-
-### Bug Fixes
-
-* start device flow when logging in ([#36](https://github.com/klab365/psa-tool/issues/36)) ([7e8eaca](https://github.com/klab365/psa-tool/commit/7e8eacaa2dabfecf047c25e862404124827d26fb))
-
-## [1.6.5](https://github.com/klab365/psa-tool/compare/psa-tool-v1.6.4...psa-tool-v1.6.5) (2026-10-26)
-
-
-### Bug Fixes
-
-* include local date boundaries in pull ([#33](https://github.com/klab365/psa-tool/issues/33)) ([e592f08](https://github.com/klab365/psa-tool/commit/e592f0839cb973ac844fcc11f69d3e5315a09b98))
-
-## [1.6.4](https://github.com/klab365/psa-tool/compare/psa-tool-v1.6.3...psa-tool-v1.6.4) (2026-10-21)
-
-
-### Bug Fixes
-
-* require explicit login for Dataverse commands ([#31](https://github.com/klab365/psa-tool/issues/31)) ([b25a194](https://github.com/klab365/psa-tool/commit/b25a194c10722c6139b4b60b91ae2f467f64a790))
-
-## [1.6.3](https://github.com/klab365/psa-tool/compare/psa-tool-v1.6.2...psa-tool-v1.6.3) (2026-10-12)
-
-
-### Bug Fixes
-
-* request Dataverse delegated auth scope ([#29](https://github.com/klab365/psa-tool/issues/29)) ([6a3ba78](https://github.com/klab365/psa-tool/commit/6a3ba7869a57756e9e7920567a5be4632fde29a6))
-
-## [1.6.2](https://github.com/klab365/psa-tool/compare/psa-tool-v1.6.1...psa-tool-v1.6.2) (2026-10-06)
-
-
-### Bug Fixes
-
-* use cached refresh token during login ([#27](https://github.com/klab365/psa-tool/issues/27)) ([8dca3b6](https://github.com/klab365/psa-tool/commit/8dca3b602520883156121bb1b20558b32567e5ff))
-
-## [1.6.1](https://github.com/klab365/psa-tool/compare/psa-tool-v1.6.0...psa-tool-v1.6.1) (2026-09-30)
-
-
-### Bug Fixes
-
-* correct resource assignment lookup fields and speed up project picker ([#24](https://github.com/klab365/psa-tool/issues/24)) ([c87286c](https://github.com/klab365/psa-tool/commit/c87286c710e76043f913a73404f4ae721ec5efa7))
-
-## [1.6.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.5.0...psa-tool-v1.6.0) (2026-09-30)
+## [1.5.0](https://github.com/klab365/worklog/compare/psa-tool-v1.4.0...psa-tool-v1.5.0) (2026-09-30)
 
 
 ### Features
 
-* add diagnostics, restore and discover improvements ([#21](https://github.com/klab365/psa-tool/issues/21)) ([42304f8](https://github.com/klab365/psa-tool/commit/42304f84272c7a333c20b572181784f238572c30))
+* refine interactive capture and project filtering ([#19](https://github.com/klab365/worklog/issues/19)) ([3ccc71b](https://github.com/klab365/worklog/commit/3ccc71bb18ba2f8d78ed0e2acce6b58fda269a9d))
 
-## [1.5.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.4.0...psa-tool-v1.5.0) (2026-09-30)
-
-
-### Features
-
-* refine interactive capture and project filtering ([#19](https://github.com/klab365/psa-tool/issues/19)) ([3ccc71b](https://github.com/klab365/psa-tool/commit/3ccc71bb18ba2f8d78ed0e2acce6b58fda269a9d))
-
-## [1.4.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.3.0...psa-tool-v1.4.0) (2026-09-29)
+## [1.4.0](https://github.com/klab365/worklog/compare/psa-tool-v1.3.0...psa-tool-v1.4.0) (2026-09-29)
 
 
 ### Features
 
-* cache access token and rotate refresh token silently ([#17](https://github.com/klab365/psa-tool/issues/17)) ([75b203c](https://github.com/klab365/psa-tool/commit/75b203ce8cd35940e13ea9b3454e1fe320318290))
+* cache access token and rotate refresh token silently ([#17](https://github.com/klab365/worklog/issues/17)) ([75b203c](https://github.com/klab365/worklog/commit/75b203ce8cd35940e13ea9b3454e1fe320318290))
 
-## [1.3.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.2.1...psa-tool-v1.3.0) (2026-09-29)
+## [1.3.0](https://github.com/klab365/worklog/compare/psa-tool-v1.2.1...psa-tool-v1.3.0) (2026-09-29)
 
 
 ### Features
 
-* improve CLI tables, history picker and interactive add ([#15](https://github.com/klab365/psa-tool/issues/15)) ([d644ace](https://github.com/klab365/psa-tool/commit/d644acefb0c432fa76b47277fb69b711d338b8fc))
+* improve CLI tables, history picker and interactive add ([#15](https://github.com/klab365/worklog/issues/15)) ([d644ace](https://github.com/klab365/worklog/commit/d644acefb0c432fa76b47277fb69b711d338b8fc))
 
-## [1.2.1](https://github.com/klab365/psa-tool/compare/psa-tool-v1.2.0...psa-tool-v1.2.1) (2026-09-28)
+## [1.2.1](https://github.com/klab365/worklog/compare/psa-tool-v1.2.0...psa-tool-v1.2.1) (2026-09-28)
 
 
 ### Bug Fixes
 
-* stop publishing Intel macOS binaries ([#13](https://github.com/klab365/psa-tool/issues/13)) ([2a85d66](https://github.com/klab365/psa-tool/commit/2a85d66efed4807d074d6680767169dc91df36c0))
+* stop publishing Intel macOS binaries ([#13](https://github.com/klab365/worklog/issues/13)) ([2a85d66](https://github.com/klab365/worklog/commit/2a85d66efed4807d074d6680767169dc91df36c0))
 
-## [1.2.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.1.0...psa-tool-v1.2.0) (2026-09-28)
-
-
-### Features
-
-* add interactive time entry capture ([#11](https://github.com/klab365/psa-tool/issues/11)) ([a045e95](https://github.com/klab365/psa-tool/commit/a045e95cc6b1cd24dcc85012ee8df5bb6b0af84f))
-
-## [1.1.0](https://github.com/klab365/psa-tool/compare/psa-tool-v1.0.0...psa-tool-v1.1.0) (2026-09-28)
+## [1.2.0](https://github.com/klab365/worklog/compare/psa-tool-v1.1.0...psa-tool-v1.2.0) (2026-09-28)
 
 
 ### Features
 
-* dispatch local commands through mediator ([#9](https://github.com/klab365/psa-tool/issues/9)) ([f87eef7](https://github.com/klab365/psa-tool/commit/f87eef75bd4b66c8940e9b2dc6bbc9c962c4657c))
+* add interactive time entry capture ([#11](https://github.com/klab365/worklog/issues/11)) ([a045e95](https://github.com/klab365/worklog/commit/a045e95cc6b1cd24dcc85012ee8df5bb6b0af84f))
 
-## [1.0.0](https://github.com/klab365/psa-tool/compare/psa-tool-v0.2.0...psa-tool-v1.0.0) (2026-09-28)
+## [1.1.0](https://github.com/klab365/worklog/compare/psa-tool-v1.0.0...psa-tool-v1.1.0) (2026-09-28)
+
+
+### Features
+
+* dispatch local commands through mediator ([#9](https://github.com/klab365/worklog/issues/9)) ([f87eef7](https://github.com/klab365/worklog/commit/f87eef75bd4b66c8940e9b2dc6bbc9c962c4657c))
+
+## [1.0.0](https://github.com/klab365/worklog/compare/psa-tool-v0.2.0...psa-tool-v1.0.0) (2026-09-28)
 
 
 ### ⚠ BREAKING CHANGES
 
-* migrate CLI implementation to Rust ([#3](https://github.com/klab365/psa-tool/issues/3))
+* migrate CLI implementation to Rust ([#3](https://github.com/klab365/worklog/issues/3))
 
 ### Features
 
-* migrate CLI implementation to Rust ([#3](https://github.com/klab365/psa-tool/issues/3)) ([2d0a19f](https://github.com/klab365/psa-tool/commit/2d0a19f9a292e6cc419d341b961fa77c63e02421))
-* publish release binaries ([#5](https://github.com/klab365/psa-tool/issues/5)) ([d512359](https://github.com/klab365/psa-tool/commit/d512359cd132566196e6eb3ac7776286fae5343c))
+* migrate CLI implementation to Rust ([#3](https://github.com/klab365/worklog/issues/3)) ([2d0a19f](https://github.com/klab365/worklog/commit/2d0a19f9a292e6cc419d341b961fa77c63e02421))
+* publish release binaries ([#5](https://github.com/klab365/worklog/issues/5)) ([d512359](https://github.com/klab365/worklog/commit/d512359cd132566196e6eb3ac7776286fae5343c))
 
-## [0.2.0](https://github.com/klab365/psa-tool/compare/psa-tool-v0.1.0...psa-tool-v0.2.0) (2026-09-28)
+## [0.2.0](https://github.com/klab365/worklog/compare/psa-tool-v0.1.0...psa-tool-v0.2.0) (2026-09-28)
 
 
 ### Features
 
-* improve interactive project and task selection ([1ba3dae](https://github.com/klab365/psa-tool/commit/1ba3dae6dd00030bbe265450f27e6b66e3ecf8fd))
+* improve interactive project and task selection ([1ba3dae](https://github.com/klab365/worklog/commit/1ba3dae6dd00030bbe265450f27e6b66e3ecf8fd))

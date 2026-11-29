@@ -1,7 +1,7 @@
-# PSA Tool
+# Worklog
 
-Rust-CLI zum Erfassen lokaler Zeiteinträge und zur Synchronisation mit Microsoft
-Dynamics 365 Project Operations (Dataverse).
+Local-first Rust-CLI zum Verwalten von Spaces, Projekten, Tasks und Zeiteinträgen.
+Dataverse ist eine optionale Integration zum Synchronisieren und Importieren.
 
 ## Installation
 
@@ -11,46 +11,49 @@ Nach einem GitHub Release wird die Binary ohne Klonen des Repositories und ohne
 Cargo global über mise installiert:
 
 ```bash
-mise use -g github:klab365/psa-tool@latest
-psa --help
+mise use -g github:klab365/worklog@latest
+worklog --help
 ```
 
 Falls der Eintrag bereits in der globalen mise-Konfiguration steht, installiert
 folgender Befehl die konfigurierte Version:
 
 ```bash
-mise install github:klab365/psa-tool@latest
+mise install github:klab365/worklog@latest
 ```
 
-Danach die eigene Dataverse-Organisation konfigurieren und anmelden:
+Worklog kann ohne externe Verbindung lokal genutzt werden:
 
 ```bash
-psa config set environmentUrl https://<eureorg>.crm4.dynamics.com
-psa login # Browser-Anmeldung (Authorization Code + PKCE)
-# alternativ, z. B. headless/WSL:
-psa login --device-code
-psa config set mapping.timezone Europe/Zurich # oder eure IANA-Zeitzone
-psa config show
+worklog project create "Kundenprojekt"
+worklog task create --project 1 "Implementierung"
+worklog add --project 1 --task 1 --date 2026-09-01 --hours 3 --description "Arbeit"
+worklog week
+worklog list
 ```
 
-Danach können Einträge abgerufen und erfasst werden:
+Spaces trennen Arbeitskontexte. Der Space `default` wird automatisch angelegt;
+weitere Spaces kannst du separat konfigurieren:
 
 ```bash
-psa pull
-psa add
-psa edit 3 # Eintrag interaktiv bearbeiten
-psa history # letzten Eintrag als Vorlage wählen
-psa week
-psa week --calendar # Tages-Spalten mit gestapelten Einträgen
-psa sync --dry-run
+worklog space create konplan Konplan
+worklog --space konplan config set provider dataverse
+worklog --space konplan config set environmentUrl https://<eureorg>.crm4.dynamics.com
+worklog --space konplan login # alternativ: login --device-code
+worklog --space konplan pull
 ```
 
-`psa list` und `psa week` geben eine Tabelle aus, die sich an die Breite des
-Terminals anpasst und die neuesten Einträge zuerst zeigt. `psa week --calendar`
-zeigt stattdessen eine Wochenübersicht mit gestapelten Tages-Spalten und
-Tagessummen. Datumsargumente wie
-bei `psa add --date`, `psa week` oder `psa pull` akzeptieren neben
-`YYYY-MM-DD` auch Kurzformen wie `01.09.`, `gestern`, `Montag` oder `+2`.
+Dataverse ist optional. Lokale Projekte und Tasks können ohne Dataverse-ID
+verwendet werden; mit `--dataverse-id` lassen sie sich für den Sync verknüpfen.
+`worklog pull` importiert Zeiteinträge und legt lokale Projekt-/Taskdatensätze
+dazu an.
+
+`worklog list` und `worklog week` geben eine Tabelle aus, die sich an die Breite
+des Terminals anpasst und die neuesten Einträge zuerst zeigt.
+`worklog week --calendar` zeigt eine Wochenübersicht mit gestapelten Tages-Spalten
+und Tagessummen. Datumsargumente wie bei `worklog add --date`, `worklog week`
+oder `worklog pull` akzeptieren neben `YYYY-MM-DD` auch Kurzformen wie `01.09.`,
+`gestern`, `Montag` oder `+2`.
 
 ### Entwicklung
 
@@ -60,11 +63,11 @@ mise install
 cargo run -- --help
 ```
 
-Die Binary heißt `psa`:
+`cargo run` startet die `worklog`-Binary:
 
 ```bash
-cargo run -- config set environmentUrl https://<eureorg>.crm4.dynamics.com
-cargo run -- login
+cargo run -- project list
+cargo run -- task list
 cargo run -- week
 cargo run -- sync --dry-run
 ```
@@ -73,14 +76,19 @@ Für einen Release-Build:
 
 ```bash
 cargo build --release
-./target/release/psa --help
+./target/release/worklog --help
 ```
 
-Lokale Nutzerdaten bleiben kompatibel unter `~/.psa-tool/`:
+Die Anwendung verwendet plattformübliche Verzeichnisse (unter Linux):
 
-- `config.json` – Konfiguration
-- `psa.sqlite3` – Zeiteinträge
-- `token_cache.json` – Rust OAuth-Token-Cache (Dateirechte `0600`)
+- `~/.config/worklog/config.json` – Space- und Provider-Konfiguration
+- `~/.local/share/worklog/worklog.sqlite3` – Spaces, Projekte, Tasks und Zeiteinträge
+- `~/.local/share/worklog/token_cache.json` – Token-Cache des `default`-Spaces; weitere Spaces haben eigene Caches
+
+Diese Pfade werden auf Linux, macOS und Windows gleichermaßen unter dem
+jeweiligen Home-Verzeichnis verwendet. Beim ersten Start werden vorhandene
+Dateien aus `~/.psa-tool/` in die neuen Verzeichnisse kopiert, sofern dort noch
+keine Zieldateien existieren. Die alte Ablage bleibt als Sicherheitskopie erhalten.
 
 ## Qualitätssicherung
 

@@ -2,7 +2,7 @@
 rust = { version = "1.98.1", components = "rustfmt,clippy" }
 
 [tasks.install]
-description = "Installiert die psa-Binary mit dem von mise verwalteten Rust-Toolchain"
+description = "Installiert die worklog-Binary mit dem von mise verwalteten Rust-Toolchain"
 run = "cargo install --path . --locked"
 
 [tasks.check]

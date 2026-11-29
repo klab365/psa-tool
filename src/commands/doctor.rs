@@ -1,7 +1,6 @@
 //! Health checks for configuration, authentication and the local database.
 
-use crate::{commands::AppContext, db, mapping};
-use chrono_tz::Tz;
+use crate::commands::AppContext;
 use medi_rs::{MediCommand, medi_handler, medi_module};
 
 /// A single health check with its outcome and a hint on how to fix it.
@@ -12,7 +11,7 @@ pub struct HealthCheck {
     pub hint: String,
 }
 
-/// Result of the `psa doctor` command.
+/// Result of the `worklog doctor` command.
 #[derive(Debug, Clone)]
 pub struct DoctorReport {
     pub healthy: bool,
@@ -40,59 +39,37 @@ async fn doctor(context: AppContext, _: Doctor) -> Result<DoctorReport, String> 
         checks.push(HealthCheck { ok, label, hint });
     }
 
-    let env = mapping::value(config, "/environmentUrl");
-    record(
-        &mut healthy,
-        &mut checks,
-        !env.is_empty(),
-        "environmentUrl gesetzt".into(),
-        "psa config set environmentUrl <URL>".into(),
-    );
+    let connection_configured = context.provider_admin.can_check_connection(config);
+    for provider_check in context.provider_admin.configuration_checks(config) {
+        record(
+            &mut healthy,
+            &mut checks,
+            provider_check.ok,
+            provider_check.label,
+            provider_check.hint,
+        );
+    }
 
-    let client_id = mapping::value(config, "/clientId");
-    record(
-        &mut healthy,
-        &mut checks,
-        !client_id.is_empty(),
-        "clientId gesetzt".into(),
-        "psa config set clientId <ID>".into(),
-    );
-
-    let resource_id = mapping::value(config, "/resourceId");
-    record(
-        &mut healthy,
-        &mut checks,
-        !resource_id.is_empty(),
-        "resourceId gesetzt".into(),
-        "psa discover myresource".into(),
-    );
-
-    let timezone = mapping::value(config, "/mapping/timezone");
-    record(
-        &mut healthy,
-        &mut checks,
-        timezone.parse::<Tz>().is_ok(),
-        format!("Zeitzone gültig ({timezone})"),
-        "psa config set mapping.timezone <IANA>".into(),
-    );
-
-    let logged_in = context.paths.token_cache_file.exists();
+    let logged_in = context.provider_admin.is_authenticated(&context.paths);
     record(
         &mut healthy,
         &mut checks,
         logged_in,
         "Angemeldet (Token-Cache vorhanden)".into(),
-        "psa login".into(),
+        "worklog login".into(),
     );
 
-    match db::open(&context.paths) {
-        Ok(connection) => {
-            let total = db::list(&connection, None, None, true)
-                .map(|entries| entries.len())
-                .unwrap_or(0);
-            let pending = db::pending(&connection)
-                .map(|entries| entries.len())
-                .unwrap_or(0);
+    match context
+        .time_entries
+        .list(None, None, true)
+        .and_then(|entries| {
+            let total = entries.len();
+            context
+                .sync_state
+                .pending()
+                .map(|pending| (total, pending.len()))
+        }) {
+        Ok((total, pending)) => {
             record(
                 &mut healthy,
                 &mut checks,
@@ -111,33 +88,24 @@ async fn doctor(context: AppContext, _: Doctor) -> Result<DoctorReport, String> 
         }
     }
 
-    if !env.is_empty() && logged_in {
-        match mapping::client(&context.paths, config).await {
-            Ok(client) => match client.get("/WhoAmI", false).await {
-                Ok(who) => {
-                    let user = who["UserId"].as_str().unwrap_or("?");
-                    record(
-                        &mut healthy,
-                        &mut checks,
-                        true,
-                        format!("Dataverse erreichbar (UserId={user})"),
-                        String::new(),
-                    );
-                }
-                Err(error) => {
-                    healthy = false;
-                    checks.push(HealthCheck {
-                        ok: false,
-                        label: format!("Dataverse nicht erreichbar: {error}"),
-                        hint: String::new(),
-                    });
-                }
-            },
+    if connection_configured && logged_in {
+        match context
+            .provider_admin
+            .check_connection(&context.paths, config)
+            .await
+        {
+            Ok(user) => record(
+                &mut healthy,
+                &mut checks,
+                true,
+                format!("Provider erreichbar (UserId={user})"),
+                String::new(),
+            ),
             Err(error) => {
                 healthy = false;
                 checks.push(HealthCheck {
                     ok: false,
-                    label: format!("Anmeldung konnte nicht geprüft werden: {error}"),
+                    label: format!("Provider nicht erreichbar: {error}"),
                     hint: String::new(),
                 });
             }

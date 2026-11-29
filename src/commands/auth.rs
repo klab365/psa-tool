@@ -1,6 +1,6 @@
 //! Authentication use cases.
 
-use crate::{auth, commands::AppContext, dataverse::Client};
+use crate::{application::ports::provider_administration::LoginRequest, commands::AppContext};
 use medi_rs::{MediCommand, medi_handler, medi_module};
 
 #[derive(MediCommand)]
@@ -16,28 +16,28 @@ pub struct Logout;
 
 #[medi_handler]
 async fn login(context: AppContext, command: Login) -> Result<String, String> {
-    let client = Client::new_with_browser(
-        &context.paths,
-        &context.config,
-        true,
-        command.device_code,
-        command.web.as_deref(),
-    )
-    .await
-    .map_err(|error| error.to_string())?;
-    let who = client
-        .get("/WhoAmI", false)
-        .await
-        .map_err(|error| error.to_string())?;
+    let identity = context
+        .provider_admin
+        .login(
+            &context.paths,
+            &context.config,
+            LoginRequest {
+                device_code: command.device_code,
+                browser: command.web,
+            },
+        )
+        .await?;
     Ok(format!(
-        "Angemeldet. BusinessUnitId={} UserId={}",
-        who["BusinessUnitId"], who["UserId"]
+        "Angemeldet. {}Id={} UserId={}",
+        identity.organization_label,
+        identity.organization_id.as_deref().unwrap_or("null"),
+        identity.user_id
     ))
 }
 
 #[medi_handler]
 async fn logout(context: AppContext, _: Logout) -> Result<String, String> {
-    auth::logout(&context.paths).map_err(|error| error.to_string())?;
+    context.provider_admin.logout(&context.paths)?;
     Ok("Abgemeldet.".into())
 }
 

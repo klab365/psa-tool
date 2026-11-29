@@ -1,9 +1,10 @@
-//! Shared Dataverse field mapping used by sync, pull and the web layer.
+//! Dataverse field mapping used by the Dataverse provider adapter.
 //!
-//! These helpers translate between the local [`TimeEntry`] model and the
-//! Dataverse JSON representation driven by the configured `mapping` section.
+//! These helpers translate between the neutral [`TimeEntry`] model and the
+//! configured Dataverse JSON representation.
 
-use crate::{dataverse::Client, model::TimeEntry, paths::AppPaths};
+use super::Client;
+use crate::{model::TimeEntry, paths::AppPaths};
 use chrono::{DateTime, Duration, NaiveDate, SecondsFormat, TimeZone, Utc};
 use chrono_tz::Tz;
 use serde_json::{Value, json};
@@ -14,7 +15,7 @@ pub fn value<'a>(config: &'a Value, path: &str) -> &'a str {
 }
 
 /// Interprets a config value as a boolean, accepting JSON booleans as well as
-/// the strings `"true"`/`"false"` written by `psa config set`.
+/// the strings `"true"`/`"false"` written by `worklog config set`.
 pub fn config_bool(value: &Value) -> bool {
     value.as_bool().unwrap_or_else(|| {
         value
@@ -98,15 +99,27 @@ pub fn entry_body(entry: &TimeEntry, config: &Value) -> Value {
         value(m, "/descriptionField").to_owned(),
         json!(entry.description),
     );
-    for (id, bind, set) in [
-        (&entry.project_id, "/projectLookupBind", "/projectEntitySet"),
-        (&entry.task_id, "/taskLookupBind", "/taskEntitySet"),
+    for (id, local_id, bind, set) in [
+        (
+            &entry.project_id,
+            entry.local_project_id,
+            "/projectLookupBind",
+            "/projectEntitySet",
+        ),
+        (
+            &entry.task_id,
+            entry.local_task_id,
+            "/taskLookupBind",
+            "/taskEntitySet",
+        ),
     ] {
         if let Some(id) = id {
             body.insert(
                 value(m, bind).to_owned(),
                 json!(format!("/{}({id})", value(m, set))),
             );
+        } else if local_id.is_some() {
+            body.insert(value(m, bind).to_owned(), Value::Null);
         }
     }
     if !value(config, "/resourceId").is_empty() {
@@ -131,7 +144,6 @@ pub async fn client(paths: &AppPaths, config: &Value) -> Result<Client, String> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config;
 
     #[test]
     fn string_config_boolean_and_timezone_match_python_config() {
@@ -151,23 +163,56 @@ mod tests {
     }
 
     #[test]
+    fn entry_body_clears_remote_lookups_for_local_only_entities() {
+        let entry = TimeEntry {
+            id: 1,
+            space_id: "default".into(),
+            work_date: "2026-09-29".into(),
+            project_id: None,
+            project_name: Some("Local project".into()),
+            local_project_id: Some(17),
+            task_id: None,
+            task_name: None,
+            local_task_id: None,
+            hours: 1.0,
+            description: None,
+            remote_id: None,
+            remote_ids: Vec::new(),
+            status: "modified".into(),
+            entry_status: None,
+            error: None,
+        };
+        let defaults = crate::config::default_config();
+        let config = crate::config::for_space(&defaults, "default");
+        let body = entry_body(&entry, &config);
+        assert!(body["msdyn_project@odata.bind"].is_null());
+        assert!(body.get("msdyn_projectTask@odata.bind").is_none());
+    }
+
+    #[test]
     fn entry_body_serializes_minute_durations_as_integers() {
         let entry = TimeEntry {
             id: 1,
+            space_id: "default".into(),
             work_date: "2026-09-29".into(),
             project_id: None,
             project_name: None,
+            local_project_id: None,
             task_id: None,
             task_name: None,
+            local_task_id: None,
             hours: 6.0,
             description: None,
             remote_id: None,
+            remote_ids: Vec::new(),
             status: "pending".into(),
             entry_status: None,
             error: None,
         };
 
-        let body = entry_body(&entry, &config::default_config());
+        let defaults = crate::config::default_config();
+        let config = crate::config::for_space(&defaults, "default");
+        let body = entry_body(&entry, &config);
 
         assert_eq!(body["msdyn_duration"].as_i64(), Some(360));
     }

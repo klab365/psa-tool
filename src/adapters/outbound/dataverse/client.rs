@@ -1,4 +1,5 @@
-use crate::{auth, paths::AppPaths};
+use super::auth;
+use crate::paths::AppPaths;
 use serde_json::Value;
 #[derive(Debug, thiserror::Error)]
 pub enum DataverseError {

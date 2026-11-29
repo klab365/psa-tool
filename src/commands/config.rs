@@ -23,7 +23,8 @@ pub struct SetConfig {
 
 #[medi_handler]
 async fn show_config(context: AppContext, _: ShowConfig) -> Result<String, String> {
-    serde_json::to_string_pretty(&context.config).map_err(|error| error.to_string())
+    let config = config::load(&context.paths).map_err(|error| error.to_string())?;
+    serde_json::to_string_pretty(&config).map_err(|error| error.to_string())
 }
 
 #[medi_handler]
@@ -41,11 +42,50 @@ async fn get_config(context: AppContext, command: GetConfig) -> Result<String, S
 
 #[medi_handler]
 async fn set_config(context: AppContext, command: SetConfig) -> Result<String, String> {
-    let mut config = context.config;
-    config::set_value(&mut config, &command.key, command.value.clone())
-        .map_err(|error| error.to_string())?;
+    let mut config = config::load(&context.paths).map_err(|error| error.to_string())?;
+    match command.key.as_str() {
+        "activeSpace" => {
+            config::ensure_space(&mut config, &command.value).map_err(|error| error.to_string())?;
+            config::set_value(&mut config, "activeSpace", command.value.clone())
+                .map_err(|error| error.to_string())?;
+        }
+        "provider" => {
+            config::ensure_space(&mut config, &context.active_space)
+                .map_err(|error| error.to_string())?;
+            command
+                .value
+                .parse::<crate::application::provider::Provider>()
+                .map_err(|error| error.to_string())?;
+            let key = format!("spaces.{}.provider", context.active_space);
+            config::set_value(&mut config, &key, command.value.clone())
+                .map_err(|error| error.to_string())?;
+        }
+        "defaultProvider" => {
+            config::ensure_space(&mut config, "default").map_err(|error| error.to_string())?;
+            command
+                .value
+                .parse::<crate::application::provider::Provider>()
+                .map_err(|error| error.to_string())?;
+            config::set_value(
+                &mut config,
+                "spaces.default.provider",
+                command.value.clone(),
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        _ => {
+            config::ensure_space(&mut config, &context.active_space)
+                .map_err(|error| error.to_string())?;
+            let key = format!("spaces.{}.options.{}", context.active_space, command.key);
+            config::set_value(&mut config, &key, command.value.clone())
+                .map_err(|error| error.to_string())?;
+        }
+    }
     config::save(&context.paths, &config).map_err(|error| error.to_string())?;
-    Ok(format!("{} = {}", command.key, command.value))
+    Ok(format!(
+        "{} = {} (space: {})",
+        command.key, command.value, context.active_space
+    ))
 }
 
 medi_module! {

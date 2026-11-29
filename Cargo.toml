@@ -1,12 +1,12 @@
 [package]
 name = "psa-tool"
-version = "1.8.1"
+version = "1.7.0"
 edition = "2024"
-description = "CLI zum Erfassen und Synchronisieren von Zeiteinträgen in Dynamics 365 Project Operations"
+description = "Local-first CLI zum Verwalten von Spaces, Projekten, Tasks und Zeiteinträgen mit optionaler Dataverse-Synchronisierung"
 license = "MIT"
 
 [[bin]]
-name = "psa"
+name = "worklog"
 path = "src/main.rs"
 
 [lib]
@@ -22,7 +22,7 @@ crossterm = { version = "0.29", default-features = false }
 directories = "6.0.0"
 inquire = "0.7.5"
 medi-rs = "2.4.0"
-oauth2 = { version = "4", default-features = false }
+oauth2 = "4"
 reqwest = { version = "0.12.22", default-features = false, features = ["json", "rustls-tls"] }
 rusqlite = { version = "0.37.0", features = ["bundled"] }
 serde = { version = "1.0.219", features = ["derive"] }
