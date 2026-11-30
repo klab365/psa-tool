@@ -86,12 +86,31 @@ async fn find(context: AppContext, command: DiscoverFind) -> Result<String, Stri
 
 #[medi_handler]
 async fn my_resource(context: AppContext, _: DiscoverMyresource) -> Result<String, String> {
-    discover_with_provider(
+    let resource_id = discover_with_provider(
         context.provider_discovery.as_ref(),
         &context,
         DiscoveryRequest::MyResource,
     )
-    .await
+    .await?;
+    if resource_id.is_empty() {
+        return Err("Provider returned an empty Bookable Resource ID".into());
+    }
+
+    let mut config = crate::config::load(&context.paths).map_err(|error| error.to_string())?;
+    crate::config::ensure_space(&mut config, &context.active_space)
+        .map_err(|error| error.to_string())?;
+    crate::config::set_value(
+        &mut config,
+        &format!("spaces.{}.options.resourceId", context.active_space),
+        resource_id.clone(),
+    )
+    .map_err(|error| error.to_string())?;
+    crate::config::save(&context.paths, &config).map_err(|error| error.to_string())?;
+
+    Ok(format!(
+        "Bookable Resource gefunden; resourceId = {resource_id} (Space: {}).",
+        context.active_space
+    ))
 }
 
 #[medi_handler]
@@ -152,6 +171,51 @@ mod tests {
                 text: "account".into()
             })
         );
+    }
+
+    #[tokio::test]
+    async fn my_resource_discovery_persists_the_resource_id_in_the_active_space() {
+        let home = tempfile::tempdir().expect("temporary home");
+        let paths = AppPaths::for_home(home.path().to_path_buf());
+        let mut persisted = crate::config::default_config();
+        crate::config::ensure_space(&mut persisted, "konplan").expect("create space");
+        crate::config::set_value(&mut persisted, "activeSpace", "konplan".into())
+            .expect("select space");
+        crate::config::save(&paths, &persisted).expect("save initial config");
+
+        let mut context_config = crate::config::for_space(&persisted, "konplan");
+        context_config["activeSpace"] = json!("konplan");
+        let mut context = AppContext::new(paths.clone(), context_config);
+        context.active_space = "konplan".into();
+        context.provider_discovery = Some(Arc::new(RecordingResourceDiscovery));
+
+        let output = my_resource(context, DiscoverMyresource)
+            .await
+            .expect("resource discovery succeeds");
+        let saved = crate::config::load(&paths).expect("load saved config");
+
+        assert_eq!(
+            saved["spaces"]["konplan"]["options"]["resourceId"],
+            "a4fefb36-d47f-ea11-a811-000d3a65259b",
+            "saved config: {saved:#}"
+        );
+        assert!(output.contains("a4fefb36-d47f-ea11-a811-000d3a65259b"));
+    }
+
+    struct RecordingResourceDiscovery;
+
+    impl ProviderDiscovery for RecordingResourceDiscovery {
+        fn discover<'a>(
+            &'a self,
+            _paths: &'a AppPaths,
+            _config: &'a serde_json::Value,
+            request: DiscoveryRequest,
+        ) -> DiscoveryFuture<'a, String> {
+            Box::pin(async move {
+                assert_eq!(request, DiscoveryRequest::MyResource);
+                Ok("a4fefb36-d47f-ea11-a811-000d3a65259b".into())
+            })
+        }
     }
 
     #[tokio::test]
