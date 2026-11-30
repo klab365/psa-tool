@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/klab365/worklog/compare/worklog-v2.0.1...worklog-v2.1.0) (2026-11-30)
+
+
+### Features
+
+* add local default provider ([#55](https://github.com/klab365/worklog/issues/55)) ([80df523](https://github.com/klab365/worklog/commit/80df5239cba191b78830b0a02f310b3d6b2a451f))
+
 ## [2.0.1](https://github.com/klab365/worklog/compare/worklog-v2.0.0...worklog-v2.0.1) (2026-11-30)
 
 
