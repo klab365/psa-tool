@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.0.1](https://github.com/klab365/worklog/compare/worklog-v2.0.0...worklog-v2.0.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* discover and persist Dataverse resource ID ([#54](https://github.com/klab365/worklog/issues/54)) ([63cfab1](https://github.com/klab365/worklog/commit/63cfab12ba6e2f87b00e269963ecddddddca16e1))
+* use supported macOS release runner ([#52](https://github.com/klab365/worklog/issues/52)) ([7c8602b](https://github.com/klab365/worklog/commit/7c8602b4602569a587035bb8d0a0b36357e16aa9))
+
 ## [2.0.0](https://github.com/klab365/worklog/compare/worklog-v1.7.0...worklog-v2.0.0) (2026-11-29)
 
 
