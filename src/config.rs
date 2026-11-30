@@ -10,13 +10,20 @@ pub fn default_config() -> Value {
         "activeSpace": "default",
         "spaces": {
             "default": {
-                "provider": "dataverse",
-                "options": {
-                    "tenantId": "",
-                    "clientId": SAMPLE_CLIENT_ID,
-                    "environmentUrl": "",
-                    "resourceId": "",
-                    "mapping": {
+                "provider": "local",
+                "options": {}
+            }
+        }
+    })
+}
+
+fn default_dataverse_options() -> Value {
+    json!({
+        "tenantId": "",
+        "clientId": SAMPLE_CLIENT_ID,
+        "environmentUrl": "",
+        "resourceId": "",
+        "mapping": {
                         "timeEntryEntitySet": "msdyn_timeentries",
                         "timeEntryIdField": "msdyn_timeentryid",
                         "dateField": "msdyn_date",
@@ -53,10 +60,7 @@ pub fn default_config() -> Value {
                         "restrictToMyTasks": true,
                         "myTasksEntitySet": "msdyn_resourceassignments",
                         "myTasksResourceValueField": "_msdyn_bookableresourceid_value",
-                        "myTasksProjectValueField": "_msdyn_projectid_value"
-                    }
-                }
-            }
+            "myTasksProjectValueField": "_msdyn_projectid_value"
         }
     })
 }
@@ -85,7 +89,7 @@ pub fn provider_for_space(config: &Value, space_id: &str) -> String {
         .pointer(&format!("/spaces/{space_id}/provider"))
         .and_then(Value::as_str)
         .or_else(|| config.get("defaultProvider").and_then(Value::as_str))
-        .unwrap_or("dataverse")
+        .unwrap_or("local")
         .to_owned()
 }
 
@@ -96,14 +100,22 @@ pub fn for_space(config: &Value, space_id: &str) -> Value {
         .pointer(&format!("/spaces/{space_id}/options"))
         .cloned()
         .unwrap_or_else(|| Value::Object(Map::new()));
-    let mut effective = deep_merge(&default_provider_options(), &local_options);
+    let mut effective = if provider == "dataverse" {
+        deep_merge(&default_dataverse_options(), &local_options)
+    } else {
+        local_options
+    };
     effective["activeSpace"] = Value::String(space_id.to_owned());
     effective["provider"] = Value::String(provider);
     effective
 }
 
-fn default_provider_options() -> Value {
-    default_config()["spaces"]["default"]["options"].clone()
+fn default_provider_options(provider: &str) -> Value {
+    if provider == "dataverse" {
+        default_dataverse_options()
+    } else {
+        Value::Object(Map::new())
+    }
 }
 
 /// Ensures a space has a provider and a complete default options object before
@@ -120,10 +132,13 @@ pub fn ensure_space(config: &mut Value, space_id: &str) -> Result<(), ConfigErro
     let space = space.as_object_mut().ok_or(ConfigError::InvalidConfig)?;
     space
         .entry("provider")
-        .or_insert_with(|| Value::String(provider));
-    space
+        .or_insert_with(|| Value::String(provider.clone()));
+    let options = space
         .entry("options")
-        .or_insert_with(default_provider_options);
+        .or_insert_with(|| default_provider_options(&provider));
+    if provider == "dataverse" {
+        *options = deep_merge(&default_dataverse_options(), options);
+    }
     if !space.get("options").is_some_and(Value::is_object) {
         return Err(ConfigError::InvalidConfig);
     }
@@ -154,7 +169,7 @@ fn migrate(mut config: Value) -> Value {
     let legacy_provider = root
         .remove("defaultProvider")
         .and_then(|value| value.as_str().map(str::to_owned))
-        .unwrap_or_else(|| "dataverse".to_owned());
+        .unwrap_or_else(|| "local".to_owned());
     let mut legacy_options = Map::new();
     for key in [
         "tenantId",
@@ -329,7 +344,7 @@ pub enum ConfigError {
     InvalidKey,
     #[error("provider must be a string")]
     InvalidProvider,
-    #[error("unsupported provider '{0}'; supported provider: dataverse")]
+    #[error("unsupported provider '{0}'; supported providers: local, dataverse")]
     UnsupportedProvider(String),
 }
 
@@ -341,13 +356,15 @@ mod tests {
     fn defaults_are_grouped_by_space_and_provider() {
         let config = default_config();
         assert_eq!(config["activeSpace"], "default");
-        assert_eq!(config["spaces"]["default"]["provider"], "dataverse");
-        assert_eq!(
-            config["spaces"]["default"]["options"]["clientId"],
-            SAMPLE_CLIENT_ID
+        assert_eq!(config["spaces"]["default"]["provider"], "local");
+        assert_eq!(config["spaces"]["default"]["options"], json!({}));
+        let dataverse = for_space(
+            &json!({"spaces": {"default": {"provider": "dataverse", "options": {}}}}),
+            "default",
         );
+        assert_eq!(dataverse["clientId"], SAMPLE_CLIENT_ID);
         assert_eq!(
-            config["spaces"]["default"]["options"]["mapping"]["timeEntryEntitySet"],
+            dataverse["mapping"]["timeEntryEntitySet"],
             "msdyn_timeentries"
         );
     }

@@ -333,7 +333,8 @@ mod tests {
 
     #[test]
     fn reports_provider_configuration_health() {
-        let default_config = crate::config::default_config();
+        let default_config =
+            json!({"spaces": {"default": {"provider": "dataverse", "options": {}}}});
         let config = crate::config::for_space(&default_config, "default");
         let checks = DataverseProvider.configuration_checks(&config);
         assert!(!checks[0].ok);

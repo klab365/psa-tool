@@ -165,6 +165,14 @@ fn spaces_isolate_entries_and_provider_configuration() {
     .expect("config is valid JSON");
     assert_eq!(config["spaces"]["klab"]["provider"], "dataverse");
     assert_eq!(
+        config["spaces"]["klab"]["options"]["clientId"],
+        "51f81489-12ee-4a9e-aaae-a2591f45987d"
+    );
+    assert_eq!(
+        config["spaces"]["klab"]["options"]["mapping"]["timeEntryEntitySet"],
+        "msdyn_timeentries"
+    );
+    assert_eq!(
         stdout(psa(
             &home,
             &["--space", "klab", "config", "get", "provider"]
@@ -342,10 +350,8 @@ fn config_show_uses_defaults_without_creating_a_config_file() {
 
     assert!(output.contains("\"activeSpace\": \"default\""));
     assert!(output.contains("\"spaces\": {"));
-    assert!(output.contains("\"provider\": \"dataverse\""));
-    assert!(output.contains("\"options\": {"));
-    assert!(output.contains("\"environmentUrl\": \"\""));
-    assert!(output.contains("\"timeEntryEntitySet\": \"msdyn_timeentries\""));
+    assert!(output.contains("\"provider\": \"local\""));
+    assert!(output.contains("\"options\": {}"));
     assert!(
         !AppPaths::for_home(home.path().to_path_buf())
             .config_file
@@ -354,12 +360,12 @@ fn config_show_uses_defaults_without_creating_a_config_file() {
 }
 
 #[test]
-fn doctor_reports_configuration_and_login_issues() {
+fn doctor_accepts_local_provider_without_remote_configuration() {
     let home = tempfile::tempdir().expect("temporary HOME");
     let output = psa(&home, &["doctor"]);
-    assert!(!output.status.success());
+    assert!(output.status.success());
     let out = String::from_utf8(output.stdout).expect("UTF-8 output");
-    assert!(out.contains("✘ environmentUrl gesetzt"));
-    assert!(out.contains("✘ resourceId gesetzt"));
-    assert!(out.contains("✘ Angemeldet"));
+    assert!(out.contains("✓ Datenbank lesbar"));
+    assert!(!out.contains("environmentUrl"));
+    assert!(!out.contains("Angemeldet"));
 }

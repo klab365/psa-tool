@@ -182,7 +182,7 @@ mod tests {
             entry_status: None,
             error: None,
         };
-        let defaults = crate::config::default_config();
+        let defaults = json!({"spaces": {"default": {"provider": "dataverse", "options": {}}}});
         let config = crate::config::for_space(&defaults, "default");
         let body = entry_body(&entry, &config);
         assert!(body["msdyn_project@odata.bind"].is_null());
@@ -210,7 +210,7 @@ mod tests {
             error: None,
         };
 
-        let defaults = crate::config::default_config();
+        let defaults = json!({"spaces": {"default": {"provider": "dataverse", "options": {}}}});
         let config = crate::config::for_space(&defaults, "default");
         let body = entry_body(&entry, &config);
 

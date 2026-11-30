@@ -32,8 +32,11 @@ worklog week
 worklog list
 ```
 
-Spaces trennen Arbeitskontexte. Der Space `default` wird automatisch angelegt;
-weitere Spaces kannst du separat konfigurieren:
+Spaces trennen Arbeitskontexte. Der Space `default` wird automatisch angelegt
+und verwendet standardmäßig `local` – Projekte, Tasks und Zeiteinträge bleiben
+lokal, ohne Anmeldung oder Remote-Sync. Weitere Spaces kannst du separat
+konfigurieren. Dataverse-Standardeinstellungen werden beim Auswählen des
+Providers ergänzt:
 
 ```bash
 worklog space create konplan Konplan
