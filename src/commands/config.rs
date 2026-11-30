@@ -59,6 +59,8 @@ async fn set_config(context: AppContext, command: SetConfig) -> Result<String, S
             let key = format!("spaces.{}.provider", context.active_space);
             config::set_value(&mut config, &key, command.value.clone())
                 .map_err(|error| error.to_string())?;
+            config::ensure_space(&mut config, &context.active_space)
+                .map_err(|error| error.to_string())?;
         }
         "defaultProvider" => {
             config::ensure_space(&mut config, "default").map_err(|error| error.to_string())?;
@@ -72,6 +74,7 @@ async fn set_config(context: AppContext, command: SetConfig) -> Result<String, S
                 command.value.clone(),
             )
             .map_err(|error| error.to_string())?;
+            config::ensure_space(&mut config, "default").map_err(|error| error.to_string())?;
         }
         _ => {
             config::ensure_space(&mut config, &context.active_space)

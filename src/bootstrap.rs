@@ -1,7 +1,9 @@
 //! Application composition root: select and wire outbound adapters.
 
 use crate::{
-    adapters::outbound::{dataverse::DataverseProvider, sqlite::SqliteTimeEntryRepository},
+    adapters::outbound::{
+        dataverse::DataverseProvider, local::LocalProvider, sqlite::SqliteTimeEntryRepository,
+    },
     application::{
         ports::{
             project_task_lookup::ProjectTaskLookup, project_task_repository::ProjectTaskRepository,
@@ -36,15 +38,19 @@ pub fn build_context(paths: AppPaths, config: Value) -> Result<AppContext, Strin
         .map_err(|error| error.to_string())?;
 
     let provider: Arc<dyn TimeEntryProvider> = match selected {
+        Provider::Local => Arc::new(LocalProvider),
         Provider::Dataverse => Arc::new(DataverseProvider),
     };
     let project_lookup: Arc<dyn ProjectTaskLookup> = match selected {
+        Provider::Local => Arc::new(LocalProvider),
         Provider::Dataverse => Arc::new(DataverseProvider),
     };
     let provider_admin: Arc<dyn ProviderAdministration> = match selected {
+        Provider::Local => Arc::new(LocalProvider),
         Provider::Dataverse => Arc::new(DataverseProvider),
     };
     let provider_discovery: Option<Arc<dyn ProviderDiscovery>> = match selected {
+        Provider::Local => None,
         Provider::Dataverse => Some(Arc::new(DataverseProvider)),
     };
     let scoped_paths = paths.for_space(&active_space);

@@ -39,25 +39,30 @@ async fn doctor(context: AppContext, _: Doctor) -> Result<DoctorReport, String> 
         checks.push(HealthCheck { ok, label, hint });
     }
 
-    let connection_configured = context.provider_admin.can_check_connection(config);
-    for provider_check in context.provider_admin.configuration_checks(config) {
+    let local_only = config.get("provider").and_then(serde_json::Value::as_str) == Some("local");
+    let connection_configured = !local_only && context.provider_admin.can_check_connection(config);
+    if !local_only {
+        for provider_check in context.provider_admin.configuration_checks(config) {
+            record(
+                &mut healthy,
+                &mut checks,
+                provider_check.ok,
+                provider_check.label,
+                provider_check.hint,
+            );
+        }
+    }
+
+    let logged_in = local_only || context.provider_admin.is_authenticated(&context.paths);
+    if !local_only {
         record(
             &mut healthy,
             &mut checks,
-            provider_check.ok,
-            provider_check.label,
-            provider_check.hint,
+            logged_in,
+            "Angemeldet (Token-Cache vorhanden)".into(),
+            "worklog login".into(),
         );
     }
-
-    let logged_in = context.provider_admin.is_authenticated(&context.paths);
-    record(
-        &mut healthy,
-        &mut checks,
-        logged_in,
-        "Angemeldet (Token-Cache vorhanden)".into(),
-        "worklog login".into(),
-    );
 
     match context
         .time_entries
