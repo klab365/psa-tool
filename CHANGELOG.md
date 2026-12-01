@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.3](https://github.com/klab365/worklog/compare/worklog-v2.1.2...worklog-v2.1.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* launch Windows login with ShellExecuteW ([#62](https://github.com/klab365/worklog/issues/62)) ([34a26d6](https://github.com/klab365/worklog/commit/34a26d61c7815f860a2052f2925dd4f04eea07d4))
+
 ## [2.1.2](https://github.com/klab365/worklog/compare/worklog-v2.1.1...worklog-v2.1.2) (2026-12-01)
 
 
