@@ -303,6 +303,27 @@ pub fn choose_add_mode(entries: Vec<TimeEntry>) -> Result<Option<TimeEntry>, Str
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProjectPickerSource {
+    Local,
+    Provider,
+    None,
+}
+
+fn project_picker_source(config: &Value, has_local_projects: bool) -> ProjectPickerSource {
+    let has_environment_url = !config["environmentUrl"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty();
+    if config["provider"].as_str() == Some("dataverse") && has_environment_url {
+        ProjectPickerSource::Provider
+    } else if has_local_projects {
+        ProjectPickerSource::Local
+    } else {
+        ProjectPickerSource::None
+    }
+}
+
 pub struct AddInput {
     pub interactive: bool,
     pub date: Option<String>,
@@ -337,35 +358,34 @@ pub async fn complete_time_entry(
         task_name,
     } = input;
 
-    // Prefer local Space-owned records. Dataverse lookup remains a fallback
-    // when the Space has no local projects and a connection is configured.
     let mut local_project_picker_shown = false;
     let mut project_id = project_id;
     let mut project_name = project_name;
     let mut local_project_id = local_project_id;
     if interactive && project_id.is_none() && project_name.is_none() && local_project_id.is_none() {
         let projects = local_projects.list_projects()?;
-        if !projects.is_empty() {
-            local_project_picker_shown = true;
-            let choices = std::iter::once(LocalProjectChoice::None)
-                .chain(projects.into_iter().map(LocalProjectChoice::Project))
-                .collect();
-            if let LocalProjectChoice::Project(project) =
-                Select::new("Lokales Projekt wählen:", choices)
-                    .prompt()
-                    .map_err(|error| error.to_string())?
-            {
-                local_project_id = Some(project.id);
-                project_name = Some(project.name);
+        match project_picker_source(config, !projects.is_empty()) {
+            ProjectPickerSource::Provider => {
+                if let Some(project) = choose_project(paths, config, lookup).await? {
+                    project_id = Some(project.id);
+                    project_name = Some(project.name);
+                }
             }
-        } else if !config["environmentUrl"]
-            .as_str()
-            .unwrap_or_default()
-            .is_empty()
-            && let Some(project) = choose_project(paths, config, lookup).await?
-        {
-            project_id = Some(project.id);
-            project_name = Some(project.name);
+            ProjectPickerSource::Local => {
+                local_project_picker_shown = true;
+                let choices = std::iter::once(LocalProjectChoice::None)
+                    .chain(projects.into_iter().map(LocalProjectChoice::Project))
+                    .collect();
+                if let LocalProjectChoice::Project(project) =
+                    Select::new("Lokales Projekt wählen:", choices)
+                        .prompt()
+                        .map_err(|error| error.to_string())?
+                {
+                    local_project_id = Some(project.id);
+                    project_name = Some(project.name);
+                }
+            }
+            ProjectPickerSource::None => {}
         }
     }
 
@@ -568,6 +588,36 @@ mod tests {
 
     fn today() -> NaiveDate {
         NaiveDate::from_ymd_opt(2026, 9, 3).unwrap()
+    }
+
+    #[test]
+    fn dataverse_picker_uses_provider_lookup_even_with_local_projects() {
+        let config = serde_json::json!({
+            "provider": "dataverse",
+            "environmentUrl": "https://example.crm.dynamics.com"
+        });
+        assert_eq!(
+            project_picker_source(&config, true),
+            ProjectPickerSource::Provider
+        );
+    }
+
+    #[test]
+    fn local_picker_uses_local_projects() {
+        let config = serde_json::json!({"provider": "local"});
+        assert_eq!(
+            project_picker_source(&config, true),
+            ProjectPickerSource::Local
+        );
+    }
+
+    #[test]
+    fn dataverse_without_environment_url_falls_back_to_local_projects() {
+        let config = serde_json::json!({"provider": "dataverse"});
+        assert_eq!(
+            project_picker_source(&config, true),
+            ProjectPickerSource::Local
+        );
     }
 
     #[test]
