@@ -1,6 +1,6 @@
 [package]
 name = "worklog"
-version = "2.1.1"
+version = "2.1.2"
 edition = "2024"
 description = "Local-first CLI zum Verwalten von Spaces, Projekten, Tasks und Zeiteinträgen mit optionaler Dataverse-Synchronisierung"
 license = "MIT"
