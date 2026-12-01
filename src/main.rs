@@ -445,6 +445,7 @@ async fn run(cli: Cli) -> Result<(), String> {
         config::set_value(&mut config, "activeSpace", space).map_err(|error| error.to_string())?;
     }
     let context = bootstrap::build_context(paths.clone(), config.clone())?;
+    let config = context.config.clone();
     let paths = context.paths.clone();
     let project_lookup = context.project_lookup.clone();
     let project_tasks = context.project_tasks.clone();
