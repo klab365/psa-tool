@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.1](https://github.com/klab365/worklog/compare/worklog-v2.1.0...worklog-v2.1.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* reset options when changing space provider ([#59](https://github.com/klab365/worklog/issues/59)) ([7a3d0b7](https://github.com/klab365/worklog/commit/7a3d0b7b9e86a682bd209a56d0b4b666381be7c9))
+* route interactive lookups to Dataverse ([#57](https://github.com/klab365/worklog/issues/57)) ([62448c0](https://github.com/klab365/worklog/commit/62448c0ddb57e9e19d3cf447991b7fea3e52cae8))
+
 ## [2.1.0](https://github.com/klab365/worklog/compare/worklog-v2.0.1...worklog-v2.1.0) (2026-11-30)
 
 
