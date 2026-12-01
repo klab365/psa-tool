@@ -56,6 +56,9 @@ async fn set_config(context: AppContext, command: SetConfig) -> Result<String, S
                 .value
                 .parse::<crate::application::provider::Provider>()
                 .map_err(|error| error.to_string())?;
+            if config::provider_for_space(&config, &context.active_space) != command.value {
+                config["spaces"][&context.active_space]["options"] = serde_json::json!({});
+            }
             let key = format!("spaces.{}.provider", context.active_space);
             config::set_value(&mut config, &key, command.value.clone())
                 .map_err(|error| error.to_string())?;

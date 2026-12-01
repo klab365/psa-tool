@@ -186,6 +186,18 @@ fn spaces_isolate_entries_and_provider_configuration() {
     );
     assert!(config.get("environmentUrl").is_none());
 
+    stdout(psa(
+        &home,
+        &["--space", "klab", "config", "set", "provider", "local"],
+    ));
+    let config: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(AppPaths::for_home(home.path().to_path_buf()).config_file)
+            .expect("updated config is saved"),
+    )
+    .expect("updated config is valid JSON");
+    assert_eq!(config["spaces"]["klab"]["provider"], "local");
+    assert_eq!(config["spaces"]["klab"]["options"], serde_json::json!({}));
+
     stdout(psa(&home, &["--use-space", "klab"]));
     assert!(stdout(psa(&home, &["space", "current"])).contains("Klab (klab)"));
     assert!(
