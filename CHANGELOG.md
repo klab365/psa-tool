@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.2](https://github.com/klab365/worklog/compare/worklog-v2.1.1...worklog-v2.1.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* open login browser on Windows ([#60](https://github.com/klab365/worklog/issues/60)) ([2d502dd](https://github.com/klab365/worklog/commit/2d502dd4dc100d3081c91ad3c9338a7c5e371ebe))
+
 ## [2.1.1](https://github.com/klab365/worklog/compare/worklog-v2.1.0...worklog-v2.1.1) (2026-12-01)
 
 
